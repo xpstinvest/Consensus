@@ -1,0 +1,124 @@
+{
+  "project_name": "Consensus AI",
+  "design_philosophy": {
+    "identity": "E1 - The Anti-AI Designer",
+    "core_principles": [
+      "Fusion over Imitation: Swiss Print Design meets Bloomberg Terminal",
+      "Emotion First: Trust, Precision, and Future-Sight",
+      "Content is King: Data is the hero, UI is the frame",
+      "Contrast: Extreme contrast for readability and hierarchy"
+    ],
+    "anti_patterns": [
+      "No gradients on text",
+      "No purple/teal generic SaaS buttons",
+      "No center-aligned heavy text blocks",
+      "No 'soft' shadows everywhere - use borders"
+    ]
+  },
+  "typography": {
+    "font_family_primary": "Manrope, sans-serif",
+    "font_family_secondary": "Chivo, sans-serif",
+    "font_family_mono": "JetBrains Mono, monospace",
+    "google_fonts_url": "https://fonts.googleapis.com/css2?family=Chivo:wght@300;400;700;900&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@300;400;500;600;700&display=swap",
+    "usage": {
+      "headings": "Chivo (Weights: 700/900 for Hero, 500 for Section Headers)",
+      "body": "Manrope (Weights: 400 regular, 500 medium)",
+      "data_tables": "Manrope (Numbers) or JetBrains Mono (Tickers)",
+      "labels": "JetBrains Mono (Uppercase, tracking-widest)"
+    }
+  },
+  "colors": {
+    "theme_strategy": "Dual Theme (Swiss Light / Terminal Dark)",
+    "light_theme": {
+      "background": "#F5F5F7",
+      "foreground": "#0A0A0A",
+      "primary": "#0052FF",
+      "primary_foreground": "#FFFFFF",
+      "card": "#FFFFFF",
+      "card_foreground": "#0A0A0A",
+      "border": "#E5E5EA",
+      "muted": "#F2F2F7",
+      "muted_foreground": "#6E6E73",
+      "accent": "#0052FF",
+      "destructive": "#FF3B30",
+      "success": "#34C759"
+    },
+    "dark_theme": {
+      "background": "#09090B",
+      "foreground": "#FAFAFA",
+      "primary": "#3B82F6",
+      "primary_foreground": "#FFFFFF",
+      "card": "#18181B",
+      "card_foreground": "#FAFAFA",
+      "border": "#27272A",
+      "muted": "#27272A",
+      "muted_foreground": "#A1A1AA",
+      "accent": "#3B82F6",
+      "destructive": "#FF453A",
+      "success": "#30D158"
+    }
+  },
+  "layout_strategies": {
+    "landing_page": {
+      "grid_style": "Mode A: The Tetris Grid",
+      "container_width": "max-w-7xl",
+      "spacing": "Generous (py-24 or py-32 for sections)",
+      "hero_alignment": "Left aligned with massive negative space or 'Bento' grid right side"
+    },
+    "dashboard": {
+      "grid_style": "Mode B: High Density Grid",
+      "container_width": "max-w-full px-6",
+      "spacing": "Tight (gap-4)",
+      "card_style": "Cardless or 1px Border (No Shadow)"
+    }
+  },
+  "component_styling": {
+    "radius": "rounded-md (0.5rem)",
+    "buttons": {
+      "default": "h-10 px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 rounded-md font-medium transition-transform active:scale-95",
+      "ghost": "hover:bg-accent hover:text-accent-foreground"
+    },
+    "inputs": {
+      "default": "h-11 border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+    },
+    "cards": {
+      "marketing": "bg-card border border-border shadow-sm hover:shadow-md transition-all duration-300",
+      "dashboard": "bg-card border border-border/50 shadow-none rounded-none first:rounded-t-md last:rounded-b-md"
+    },
+    "glassmorphism": {
+      "header": "backdrop-blur-xl bg-background/70 border-b border-border/40 sticky top-0 z-50"
+    }
+  },
+  "visual_enhancers": {
+    "tracing_beam": "Use on active dashboard widgets or pricing cards",
+    "noise_texture": "Overlay a 5% opacity noise texture on the dark theme background for depth",
+    "micro_interactions": "All buttons must scale down (scale-95) on click. All links must have an underline animation on hover."
+  },
+  "image_assets": {
+    "hero_background": {
+      "url": "https://images.unsplash.com/photo-1762279389083-abf71f22d338?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzJ8MHwxfHNlYXJjaHwxfHxhYnN0cmFjdCUyMGZpbmFuY2lhbCUyMGRhdGElMjB2aXN1YWxpemF0aW9uJTIwYmx1ZSUyMGRpZ2l0YWx8ZW58MHx8fHwxNzczMTc1NTEwfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Abstract digital financial data streams",
+      "usage": "Hero section background with overlay-90 (dark mode) or opacity-10 (light mode)"
+    },
+    "feature_background": {
+      "url": "https://images.unsplash.com/photo-1765046255517-412341954c4c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzV8MHwxfHNlYXJjaHwxfHxhcnRpZmljaWFsJTIwaW50ZWxsaWdlbmNlJTIwbmV1cmFsJTIwbmV0d29yayUyMHdoaXRlJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3NzMxNzU1MTF8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Abstract white neural network mesh",
+      "usage": "Section background for 'AI Technology' explanation"
+    }
+  },
+  "universal_guidelines": [
+    "Do NOT use 'transition: all'. Use specific transitions.",
+    "Do NOT center align the app container.",
+    "Ensure all interactive elements have data-testid attributes.",
+    "Use 'sonner' for toasts.",
+    "Dark colors look good when used independently without gradients.",
+    "Create depth through layered design elements with z-index hierarchy."
+  ],
+  "instructions_to_main_agent": {
+    "1_setup": "Update tailwind.config.js with the new font families and colors.",
+    "2_fonts": "Add the Google Fonts link to the index.html head.",
+    "3_components": "Customize Shadcn components in /components/ui to match the 'radius' and 'border' styles defined here.",
+    "4_layout": "Build the Landing Page using the 'Tetris Grid' and the Dashboard using the 'High Density Grid'.",
+    "5_theme": "Implement the Theme Toggle (Light/Dark) immediately as it is a core requirement."
+  }
+}
