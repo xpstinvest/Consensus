@@ -35,7 +35,9 @@ import {
   Star,
   RefreshCw,
   Plus,
-  Eye
+  Eye,
+  ListOrdered,
+  Lightbulb
 } from 'lucide-react';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
@@ -59,6 +61,8 @@ const Dashboard = () => {
   const [watchlistLoading, setWatchlistLoading] = useState(false);
   const [refreshingId, setRefreshingId] = useState(null);
   const [activeTab, setActiveTab] = useState('search'); // 'search' | 'watchlist'
+  const [suggestions, setSuggestions] = useState(null);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
 
   // Check authentication
   useEffect(() => {
@@ -170,6 +174,57 @@ const Dashboard = () => {
       toast.error(error.response?.data?.detail || 'Erreur');
     } finally {
       setRefreshingId(null);
+    }
+  };
+
+  const generateSuggestions = async () => {
+    setSuggestionsLoading(true);
+    setSuggestions(null);
+    
+    try {
+      const response = await axios.post(
+        `${API}/consensus/suggestions`,
+        {
+          asset_type: assetType,
+          timeframe: timeframe,
+          model: model
+        },
+        {
+          headers: getAuthHeaders(),
+          withCredentials: true
+        }
+      );
+      setSuggestions(response.data);
+      toast.success('Liste générée avec succès !');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Erreur lors de la génération');
+    } finally {
+      setSuggestionsLoading(false);
+    }
+  };
+
+  const addSuggestionToWatchlist = async (suggestion) => {
+    try {
+      await axios.post(
+        `${API}/consensus/watchlist`,
+        {
+          ticker: suggestion.ticker,
+          asset_type: assetType,
+          timeframe: timeframe
+        },
+        {
+          headers: getAuthHeaders(),
+          withCredentials: true
+        }
+      );
+      toast.success(`${suggestion.ticker} ajouté à la watchlist !`);
+      loadWatchlist();
+    } catch (error) {
+      if (error.response?.status === 400) {
+        toast.error('Déjà dans la watchlist');
+      } else {
+        toast.error('Erreur');
+      }
     }
   };
 
@@ -458,8 +513,108 @@ const Dashboard = () => {
                   <Star className="w-4 h-4 mr-2" />
                   Ajouter à la Watchlist
                 </Button>
+
+                <div className="relative">
+                  <div className="absolute inset-0 flex items-center">
+                    <div className="w-full border-t border-border"></div>
+                  </div>
+                  <div className="relative flex justify-center text-sm">
+                    <span className="bg-card px-4 text-muted-foreground">ou</span>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="w-full h-12"
+                  onClick={generateSuggestions}
+                  disabled={suggestionsLoading}
+                  data-testid="generate-suggestions-btn"
+                >
+                  {suggestionsLoading ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                      Génération en cours...
+                    </>
+                  ) : (
+                    <>
+                      <Lightbulb className="w-5 h-5 mr-2" />
+                      Générer 10 Suggestions
+                    </>
+                  )}
+                </Button>
               </form>
             </div>
+
+            {/* Suggestions Results */}
+            {suggestions && (
+              <div className="bg-card border border-border rounded-md p-6" data-testid="suggestions-section">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-primary/10 rounded-md flex items-center justify-center">
+                      <ListOrdered className="w-5 h-5 text-primary" />
+                    </div>
+                    <div>
+                      <h2 className="font-heading font-bold text-lg">Suggestions IA</h2>
+                      <p className="text-sm text-muted-foreground">
+                        {assetTypeLabels[suggestions.asset_type]} • {timeframeLabels[suggestions.timeframe]}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Brain className="w-4 h-4" />
+                    {suggestions.model}
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {suggestions.suggestions.map((item, index) => (
+                    <div 
+                      key={index}
+                      className="flex items-center justify-between p-4 bg-muted/30 rounded-md hover:bg-muted/50 transition-colors"
+                      data-testid={`suggestion-item-${index}`}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <span className="font-mono text-sm text-muted-foreground">#{index + 1}</span>
+                          <span className="font-heading font-bold">{item.ticker}</span>
+                          <span className="text-sm text-muted-foreground truncate">{item.name}</span>
+                          <span className={`text-xs font-medium px-2 py-1 rounded ${getRecommendationColor(item.recommendation)}`}>
+                            {item.recommendation?.replace('_', ' ')}
+                          </span>
+                          <span className={`text-xs ${getConfidenceColor(item.confidence)}`}>
+                            {item.confidence}
+                          </span>
+                        </div>
+                        <p className="text-sm text-muted-foreground mt-2 line-clamp-2">{item.reason}</p>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setTicker(item.ticker);
+                            handleSearch({ preventDefault: () => {} });
+                          }}
+                          data-testid={`analyze-suggestion-${index}`}
+                        >
+                          <Search className="w-4 h-4 mr-1" />
+                          Analyser
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => addSuggestionToWatchlist(item)}
+                          data-testid={`add-suggestion-${index}`}
+                        >
+                          <Star className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Watchlist Section */}
             {watchlist.length > 0 && (

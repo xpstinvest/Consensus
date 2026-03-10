@@ -114,6 +114,26 @@ class WatchlistCreate(BaseModel):
     asset_type: str
     timeframe: str
 
+class SuggestionsRequest(BaseModel):
+    asset_type: str  # action, etf, crypto, obligation
+    timeframe: str   # court_terme, moyen_terme, long_terme
+    model: str       # gpt-5.2, gemini-3-flash, claude-sonnet-4.5
+
+class SuggestedTicker(BaseModel):
+    ticker: str
+    name: str
+    recommendation: str
+    confidence: str
+    reason: str
+
+class SuggestionsResponse(BaseModel):
+    id: str
+    asset_type: str
+    timeframe: str
+    model: str
+    suggestions: List[SuggestedTicker]
+    created_at: datetime
+
 # ============ HELPER FUNCTIONS ============
 
 def hash_password(password: str) -> str:
@@ -468,6 +488,124 @@ Recherche les informations les plus récentes sur ce titre: prix actuel, tendanc
         
     except Exception as e:
         logger.error(f"LLM Error: {e}")
+        raise HTTPException(status_code=500, detail=f"AI service error: {str(e)}")
+
+@consensus_router.post("/suggestions", response_model=SuggestionsResponse)
+async def generate_suggestions(
+    request: SuggestionsRequest,
+    user: dict = Depends(get_current_user)
+):
+    """Generate a list of 10 suggested tickers based on criteria"""
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    
+    asset_labels = {
+        "action": "Actions (stocks)",
+        "etf": "ETF (Exchange Traded Funds)",
+        "crypto": "Cryptomonnaies",
+        "obligation": "Obligations (bonds)"
+    }
+    
+    timeframe_labels = {
+        "court_terme": "Court terme (1-3 mois)",
+        "moyen_terme": "Moyen terme (6-12 mois)",
+        "long_terme": "Long terme (2-5 ans)"
+    }
+    
+    model_configs = {
+        "gpt-5.2": ("openai", "gpt-5.2"),
+        "gemini-3-flash": ("gemini", "gemini-3-flash-preview"),
+        "claude-sonnet-4.5": ("anthropic", "claude-sonnet-4-5-20250929")
+    }
+    
+    provider, model_name = model_configs.get(request.model, ("openai", "gpt-5.2"))
+    
+    system_prompt = """Tu es un analyste financier expert. Tu dois générer une liste de 10 titres financiers recommandés selon les critères donnés.
+
+Pour chaque titre, fournis:
+- Le ticker/symbole
+- Le nom complet
+- Ta recommandation (ACHETER_FORT, ACHETER, CONSERVER, VENDRE, VENDRE_FORT)
+- Le niveau de confiance (ELEVE, MOYEN, FAIBLE)
+- Une courte raison (1-2 phrases)
+
+Réponds UNIQUEMENT en JSON avec cette structure exacte:
+{
+    "suggestions": [
+        {
+            "ticker": "AAPL",
+            "name": "Apple Inc.",
+            "recommendation": "ACHETER",
+            "confidence": "ELEVE",
+            "reason": "Croissance solide des services et de l'écosystème."
+        }
+    ]
+}
+
+Base tes recommandations sur les tendances actuelles du marché, les fondamentaux et le consensus des analystes."""
+
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"suggestions_{uuid.uuid4().hex[:8]}",
+        system_message=system_prompt
+    ).with_model(provider, model_name)
+    
+    user_prompt = f"""Génère une liste de 10 {asset_labels.get(request.asset_type, request.asset_type)} recommandés pour un horizon d'investissement {timeframe_labels.get(request.timeframe, request.timeframe)}.
+
+Critères:
+- Type d'actif: {asset_labels.get(request.asset_type, request.asset_type)}
+- Horizon: {timeframe_labels.get(request.timeframe, request.timeframe)}
+
+Fournis des titres diversifiés avec différents niveaux de risque et de potentiel. Inclus des titres populaires et quelques opportunités moins connues."""
+
+    try:
+        user_message = UserMessage(text=user_prompt)
+        response_text = await chat.send_message(user_message)
+        
+        import json
+        import re
+        
+        json_match = re.search(r'\{[\s\S]*\}', response_text)
+        if json_match:
+            result_data = json.loads(json_match.group())
+        else:
+            result_data = {"suggestions": []}
+        
+        suggestions = []
+        for item in result_data.get("suggestions", [])[:10]:
+            suggestions.append(SuggestedTicker(
+                ticker=item.get("ticker", "N/A"),
+                name=item.get("name", "Unknown"),
+                recommendation=item.get("recommendation", "CONSERVER"),
+                confidence=item.get("confidence", "MOYEN"),
+                reason=item.get("reason", "")
+            ))
+        
+        suggestion_id = f"sugg_{uuid.uuid4().hex[:12]}"
+        
+        # Store in database
+        suggestion_doc = {
+            "id": suggestion_id,
+            "user_id": user["user_id"],
+            "asset_type": request.asset_type,
+            "timeframe": request.timeframe,
+            "model": request.model,
+            "suggestions": [s.model_dump() for s in suggestions],
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        
+        await db.suggestions.insert_one(suggestion_doc)
+        
+        return SuggestionsResponse(
+            id=suggestion_id,
+            asset_type=request.asset_type,
+            timeframe=request.timeframe,
+            model=request.model,
+            suggestions=suggestions,
+            created_at=datetime.now(timezone.utc)
+        )
+        
+    except Exception as e:
+        logger.error(f"Suggestions Error: {e}")
         raise HTTPException(status_code=500, detail=f"AI service error: {str(e)}")
 
 @consensus_router.get("/history", response_model=List[SearchHistoryItem])
