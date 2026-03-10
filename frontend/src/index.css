@@ -160,9 +160,11 @@ code {
 @layer base {
     [data-debug-wrapper="true"] {
         display: contents !important;
+        pointer-events: none !important;
     }
 
     [data-debug-wrapper="true"] > * {
+        pointer-events: auto !important;
         margin-left: inherit;
         margin-right: inherit;
         margin-top: inherit;
@@ -187,4 +189,9 @@ code {
         border-top-color: inherit;
         border-bottom-color: inherit;
     }
+}
+
+/* Ensure select portals are on top */
+[data-radix-popper-content-wrapper] {
+    z-index: 100 !important;
 }

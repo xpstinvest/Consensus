@@ -41,9 +41,10 @@ const Register = () => {
     setLoading(true);
     
     try {
-      await register(email, password, name);
+      const userData = await register(email, password, name);
       toast.success('Compte créé avec succès !');
-      navigate('/dashboard');
+      // Pass user data to dashboard to avoid auth check race condition
+      navigate('/dashboard', { state: { user: userData }, replace: true });
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Erreur lors de la création du compte');
     } finally {

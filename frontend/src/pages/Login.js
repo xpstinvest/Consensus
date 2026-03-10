@@ -33,9 +33,9 @@ const Login = () => {
     setLoading(true);
     
     try {
-      await login(email, password);
+      const userData = await login(email, password);
       toast.success('Connexion réussie !');
-      navigate('/dashboard');
+      navigate('/dashboard', { state: { user: userData }, replace: true });
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Erreur de connexion');
     } finally {
