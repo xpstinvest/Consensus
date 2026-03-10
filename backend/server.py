@@ -99,6 +99,21 @@ class SearchHistoryItem(BaseModel):
     confidence: str
     created_at: datetime
 
+class WatchlistItem(BaseModel):
+    id: str
+    ticker: str
+    asset_type: str
+    timeframe: str
+    last_recommendation: Optional[str] = None
+    last_confidence: Optional[str] = None
+    last_updated: Optional[datetime] = None
+    created_at: datetime
+
+class WatchlistCreate(BaseModel):
+    ticker: str
+    asset_type: str
+    timeframe: str
+
 # ============ HELPER FUNCTIONS ============
 
 def hash_password(password: str) -> str:
@@ -531,6 +546,243 @@ async def delete_search(
         raise HTTPException(status_code=404, detail="Search not found")
     
     return {"message": "Search deleted successfully"}
+
+# ============ WATCHLIST ROUTES ============
+
+@consensus_router.get("/watchlist", response_model=List[WatchlistItem])
+async def get_watchlist(user: dict = Depends(get_current_user)):
+    """Get user's watchlist"""
+    items = await db.watchlist.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    
+    result = []
+    for item in items:
+        created_at = item["created_at"]
+        if isinstance(created_at, str):
+            created_at = datetime.fromisoformat(created_at)
+        
+        last_updated = item.get("last_updated")
+        if last_updated and isinstance(last_updated, str):
+            last_updated = datetime.fromisoformat(last_updated)
+        
+        result.append(WatchlistItem(
+            id=item["id"],
+            ticker=item["ticker"],
+            asset_type=item["asset_type"],
+            timeframe=item["timeframe"],
+            last_recommendation=item.get("last_recommendation"),
+            last_confidence=item.get("last_confidence"),
+            last_updated=last_updated,
+            created_at=created_at
+        ))
+    
+    return result
+
+@consensus_router.post("/watchlist", response_model=WatchlistItem)
+async def add_to_watchlist(
+    item: WatchlistCreate,
+    user: dict = Depends(get_current_user)
+):
+    """Add a ticker to watchlist"""
+    # Check if already in watchlist
+    existing = await db.watchlist.find_one(
+        {"user_id": user["user_id"], "ticker": item.ticker.upper(), "asset_type": item.asset_type},
+        {"_id": 0}
+    )
+    
+    if existing:
+        raise HTTPException(status_code=400, detail="Ticker already in watchlist")
+    
+    watchlist_id = f"watch_{uuid.uuid4().hex[:12]}"
+    
+    # Get latest consensus if available
+    latest_search = await db.consensus_searches.find_one(
+        {"user_id": user["user_id"], "ticker": item.ticker.upper()},
+        {"_id": 0}
+    )
+    
+    watchlist_doc = {
+        "id": watchlist_id,
+        "user_id": user["user_id"],
+        "ticker": item.ticker.upper(),
+        "asset_type": item.asset_type,
+        "timeframe": item.timeframe,
+        "last_recommendation": latest_search.get("recommendation") if latest_search else None,
+        "last_confidence": latest_search.get("confidence") if latest_search else None,
+        "last_updated": latest_search.get("created_at") if latest_search else None,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.watchlist.insert_one(watchlist_doc)
+    
+    return WatchlistItem(
+        id=watchlist_id,
+        ticker=item.ticker.upper(),
+        asset_type=item.asset_type,
+        timeframe=item.timeframe,
+        last_recommendation=watchlist_doc.get("last_recommendation"),
+        last_confidence=watchlist_doc.get("last_confidence"),
+        last_updated=None,
+        created_at=datetime.now(timezone.utc)
+    )
+
+@consensus_router.delete("/watchlist/{watchlist_id}")
+async def remove_from_watchlist(
+    watchlist_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """Remove a ticker from watchlist"""
+    result = await db.watchlist.delete_one(
+        {"id": watchlist_id, "user_id": user["user_id"]}
+    )
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Watchlist item not found")
+    
+    return {"message": "Removed from watchlist"}
+
+@consensus_router.post("/watchlist/{watchlist_id}/refresh", response_model=ConsensusResult)
+async def refresh_watchlist_item(
+    watchlist_id: str,
+    model: str = "gpt-5.2",
+    user: dict = Depends(get_current_user)
+):
+    """Refresh consensus for a watchlist item"""
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    
+    # Get watchlist item
+    item = await db.watchlist.find_one(
+        {"id": watchlist_id, "user_id": user["user_id"]},
+        {"_id": 0}
+    )
+    
+    if not item:
+        raise HTTPException(status_code=404, detail="Watchlist item not found")
+    
+    # Generate new consensus
+    asset_labels = {
+        "action": "Action",
+        "etf": "ETF (Exchange Traded Fund)",
+        "crypto": "Cryptomonnaie",
+        "obligation": "Obligation"
+    }
+    
+    timeframe_labels = {
+        "court_terme": "Court terme (1-3 mois)",
+        "moyen_terme": "Moyen terme (6-12 mois)",
+        "long_terme": "Long terme (2-5 ans)"
+    }
+    
+    model_configs = {
+        "gpt-5.2": ("openai", "gpt-5.2"),
+        "gemini-3-flash": ("gemini", "gemini-3-flash-preview"),
+        "claude-sonnet-4.5": ("anthropic", "claude-sonnet-4-5-20250929")
+    }
+    
+    provider, model_name = model_configs.get(model, ("openai", "gpt-5.2"))
+    
+    system_prompt = """Tu es un analyste financier expert. Tu dois fournir un consensus d'investissement basé sur les informations les plus récentes disponibles. 
+
+Ton analyse doit inclure:
+1. Un consensus global (Acheter Fort / Acheter / Conserver / Vendre / Vendre Fort)
+2. Un niveau de confiance (Élevé / Moyen / Faible)
+3. Les points clés qui soutiennent cette recommandation (4-6 points)
+4. Les sources d'information principales consultées
+
+Réponds en JSON avec la structure suivante:
+{
+    "consensus": "Ton analyse détaillée du consensus de marché",
+    "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
+    "confidence": "ELEVE | MOYEN | FAIBLE",
+    "key_points": ["point 1", "point 2", "point 3", "point 4"],
+    "sources": ["source 1", "source 2", "source 3"]
+}
+
+Sois précis, factuel et basé sur les tendances actuelles du marché."""
+
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"watchlist_{uuid.uuid4().hex[:8]}",
+        system_message=system_prompt
+    ).with_model(provider, model_name)
+    
+    user_prompt = f"""Analyse le titre financier suivant et fournis un consensus d'investissement:
+
+- Ticker/Nom: {item['ticker']}
+- Type d'actif: {asset_labels.get(item['asset_type'], item['asset_type'])}
+- Horizon d'investissement: {timeframe_labels.get(item['timeframe'], item['timeframe'])}
+
+Recherche les informations les plus récentes sur ce titre."""
+
+    try:
+        user_message = UserMessage(text=user_prompt)
+        response_text = await chat.send_message(user_message)
+        
+        import json
+        import re
+        
+        json_match = re.search(r'\{[\s\S]*\}', response_text)
+        if json_match:
+            result_data = json.loads(json_match.group())
+        else:
+            result_data = {
+                "consensus": response_text,
+                "recommendation": "CONSERVER",
+                "confidence": "MOYEN",
+                "key_points": ["Analyse en cours"],
+                "sources": ["Analyse IA"]
+            }
+        
+        search_id = f"search_{uuid.uuid4().hex[:12]}"
+        now = datetime.now(timezone.utc)
+        
+        # Store in searches
+        search_doc = {
+            "id": search_id,
+            "user_id": user["user_id"],
+            "ticker": item["ticker"],
+            "asset_type": item["asset_type"],
+            "timeframe": item["timeframe"],
+            "model": model,
+            "consensus": result_data.get("consensus", ""),
+            "recommendation": result_data.get("recommendation", "CONSERVER"),
+            "confidence": result_data.get("confidence", "MOYEN"),
+            "key_points": result_data.get("key_points", []),
+            "sources": result_data.get("sources", []),
+            "created_at": now.isoformat()
+        }
+        
+        await db.consensus_searches.insert_one(search_doc)
+        
+        # Update watchlist item
+        await db.watchlist.update_one(
+            {"id": watchlist_id},
+            {"$set": {
+                "last_recommendation": result_data.get("recommendation", "CONSERVER"),
+                "last_confidence": result_data.get("confidence", "MOYEN"),
+                "last_updated": now.isoformat()
+            }}
+        )
+        
+        return ConsensusResult(
+            id=search_id,
+            ticker=item["ticker"],
+            asset_type=item["asset_type"],
+            timeframe=item["timeframe"],
+            model=model,
+            consensus=result_data.get("consensus", ""),
+            recommendation=result_data.get("recommendation", "CONSERVER"),
+            confidence=result_data.get("confidence", "MOYEN"),
+            key_points=result_data.get("key_points", []),
+            sources=result_data.get("sources", []),
+            created_at=now
+        )
+        
+    except Exception as e:
+        logger.error(f"Watchlist refresh error: {e}")
+        raise HTTPException(status_code=500, detail=f"AI service error: {str(e)}")
 
 # ============ ROOT ROUTES ============
 

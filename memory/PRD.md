@@ -67,3 +67,17 @@ Application de génération de consensus financiers utilisant l'IA pour recherch
 - EMERGENT_LLM_KEY used for all AI integrations
 - MongoDB collections: users, user_sessions, consensus_searches
 - All API routes prefixed with /api
+
+## Update v1.1 - March 10, 2026
+### Watchlist Feature Added
+- [x] Add tickers to personal watchlist
+- [x] View watchlist with last recommendation status
+- [x] Refresh individual watchlist items with AI analysis
+- [x] Remove items from watchlist
+- [x] Auto-update recommendation badges after refresh
+- [x] Show last update timestamp
+
+### Technical Changes
+- Added MongoDB collection: watchlist
+- New endpoints: GET/POST/DELETE /api/consensus/watchlist
+- Refresh endpoint: POST /api/consensus/watchlist/{id}/refresh

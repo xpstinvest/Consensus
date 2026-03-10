@@ -31,7 +31,11 @@ import {
   ChevronRight,
   Trash2,
   ExternalLink,
-  User
+  User,
+  Star,
+  RefreshCw,
+  Plus,
+  Eye
 } from 'lucide-react';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
@@ -51,6 +55,10 @@ const Dashboard = () => {
   const [history, setHistory] = useState([]);
   const [showHistory, setShowHistory] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [watchlist, setWatchlist] = useState([]);
+  const [watchlistLoading, setWatchlistLoading] = useState(false);
+  const [refreshingId, setRefreshingId] = useState(null);
+  const [activeTab, setActiveTab] = useState('search'); // 'search' | 'watchlist'
 
   // Check authentication
   useEffect(() => {
@@ -63,6 +71,7 @@ const Dashboard = () => {
   useEffect(() => {
     if (isAuthenticated || location.state?.user) {
       loadHistory();
+      loadWatchlist();
     }
   }, [isAuthenticated, location.state]);
 
@@ -85,6 +94,82 @@ const Dashboard = () => {
       console.error('Error loading history:', error);
     } finally {
       setHistoryLoading(false);
+    }
+  };
+
+  const loadWatchlist = async () => {
+    setWatchlistLoading(true);
+    try {
+      const response = await axios.get(`${API}/consensus/watchlist`, {
+        headers: getAuthHeaders(),
+        withCredentials: true
+      });
+      setWatchlist(response.data);
+    } catch (error) {
+      console.error('Error loading watchlist:', error);
+    } finally {
+      setWatchlistLoading(false);
+    }
+  };
+
+  const addToWatchlist = async () => {
+    if (!ticker.trim()) {
+      toast.error('Veuillez entrer un ticker');
+      return;
+    }
+
+    try {
+      await axios.post(
+        `${API}/consensus/watchlist`,
+        {
+          ticker: ticker.trim(),
+          asset_type: assetType,
+          timeframe: timeframe
+        },
+        {
+          headers: getAuthHeaders(),
+          withCredentials: true
+        }
+      );
+      toast.success('Ajouté à la watchlist !');
+      loadWatchlist();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Erreur');
+    }
+  };
+
+  const removeFromWatchlist = async (watchlistId) => {
+    try {
+      await axios.delete(`${API}/consensus/watchlist/${watchlistId}`, {
+        headers: getAuthHeaders(),
+        withCredentials: true
+      });
+      setWatchlist(watchlist.filter(w => w.id !== watchlistId));
+      toast.success('Retiré de la watchlist');
+    } catch (error) {
+      toast.error('Erreur lors de la suppression');
+    }
+  };
+
+  const refreshWatchlistItem = async (watchlistId) => {
+    setRefreshingId(watchlistId);
+    try {
+      const response = await axios.post(
+        `${API}/consensus/watchlist/${watchlistId}/refresh?model=${model}`,
+        {},
+        {
+          headers: getAuthHeaders(),
+          withCredentials: true
+        }
+      );
+      setResult(response.data);
+      loadWatchlist();
+      loadHistory();
+      toast.success('Consensus mis à jour !');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Erreur');
+    } finally {
+      setRefreshingId(null);
     }
   };
 
@@ -361,8 +446,88 @@ const Dashboard = () => {
                     </>
                   )}
                 </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full h-10"
+                  onClick={addToWatchlist}
+                  disabled={!ticker.trim()}
+                  data-testid="add-watchlist-btn"
+                >
+                  <Star className="w-4 h-4 mr-2" />
+                  Ajouter à la Watchlist
+                </Button>
               </form>
             </div>
+
+            {/* Watchlist Section */}
+            {watchlist.length > 0 && (
+              <div className="bg-card border border-border rounded-md p-6" data-testid="watchlist-section">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-yellow-500/10 rounded-md flex items-center justify-center">
+                      <Star className="w-5 h-5 text-yellow-500" />
+                    </div>
+                    <div>
+                      <h2 className="font-heading font-bold text-lg">Ma Watchlist</h2>
+                      <p className="text-sm text-muted-foreground">{watchlist.length} titre{watchlist.length > 1 ? 's' : ''} suivi{watchlist.length > 1 ? 's' : ''}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid gap-3">
+                  {watchlist.map((item) => (
+                    <div 
+                      key={item.id}
+                      className="flex items-center justify-between p-4 bg-muted/30 rounded-md hover:bg-muted/50 transition-colors"
+                      data-testid={`watchlist-item-${item.id}`}
+                    >
+                      <div className="flex-1">
+                        <div className="flex items-center gap-3">
+                          <span className="font-heading font-bold text-lg">{item.ticker}</span>
+                          {item.last_recommendation && (
+                            <span className={`text-xs font-medium px-2 py-1 rounded ${getRecommendationColor(item.last_recommendation)}`}>
+                              {item.last_recommendation?.replace('_', ' ')}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+                          <span>{assetTypeLabels[item.asset_type]}</span>
+                          <span>•</span>
+                          <span>{timeframeLabels[item.timeframe]}</span>
+                          {item.last_updated && (
+                            <>
+                              <span>•</span>
+                              <span>MAJ: {formatDate(item.last_updated)}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => refreshWatchlistItem(item.id)}
+                          disabled={refreshingId === item.id}
+                          data-testid={`refresh-watchlist-${item.id}`}
+                        >
+                          <RefreshCw className={`w-4 h-4 ${refreshingId === item.id ? 'animate-spin' : ''}`} />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => removeFromWatchlist(item.id)}
+                          data-testid={`remove-watchlist-${item.id}`}
+                        >
+                          <Trash2 className="w-4 h-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Results */}
             {result && (
