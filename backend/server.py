@@ -1,15 +1,18 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response
+from fastapi.security import HTTPBearer
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from pydantic import BaseModel, Field, EmailStr
+from typing import List, Optional
 import uuid
-from datetime import datetime, timezone
-
+from datetime import datetime, timezone, timedelta
+import jwt
+import bcrypt
+import httpx
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,54 +22,529 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+# JWT Configuration
+JWT_SECRET = os.environ.get('JWT_SECRET', 'consensus_ai_jwt_secret_key_2024_secure')
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRATION_DAYS = 7
 
-# Create a router with the /api prefix
+# LLM Key
+EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
+
+# Create the main app
+app = FastAPI(title="Consensus AI API")
+
+# Create routers
 api_router = APIRouter(prefix="/api")
+auth_router = APIRouter(prefix="/auth", tags=["Authentication"])
+consensus_router = APIRouter(prefix="/consensus", tags=["Consensus"])
 
+security = HTTPBearer(auto_error=False)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+# ============ MODELS ============
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: str
+    name: str
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+class UserResponse(BaseModel):
+    user_id: str
+    email: str
+    name: str
+    picture: Optional[str] = None
+    created_at: datetime
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
+
+class ConsensusRequest(BaseModel):
+    ticker: str
+    asset_type: str  # action, etf, crypto, obligation
+    timeframe: str   # court_terme, moyen_terme, long_terme
+    model: str       # gpt-5.2, gemini-3-flash, claude-sonnet-4.5
+
+class ConsensusResult(BaseModel):
+    id: str
+    ticker: str
+    asset_type: str
+    timeframe: str
+    model: str
+    consensus: str
+    recommendation: str
+    confidence: str
+    key_points: List[str]
+    sources: List[str]
+    created_at: datetime
+
+class SearchHistoryItem(BaseModel):
+    id: str
+    ticker: str
+    asset_type: str
+    timeframe: str
+    model: str
+    recommendation: str
+    confidence: str
+    created_at: datetime
+
+# ============ HELPER FUNCTIONS ============
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+def verify_password(password: str, hashed: str) -> bool:
+    return bcrypt.checkpw(password.encode(), hashed.encode())
+
+def create_jwt_token(user_id: str) -> str:
+    payload = {
+        "user_id": user_id,
+        "exp": datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRATION_DAYS),
+        "iat": datetime.now(timezone.utc)
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+def decode_jwt_token(token: str) -> dict:
+    try:
+        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+async def get_current_user(request: Request) -> dict:
+    # Check cookie first
+    token = request.cookies.get("session_token")
     
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    # Then check Authorization header
+    if not token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header.split(" ")[1]
+    
+    if not token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    # Check if it's a Google OAuth session token
+    session_doc = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if session_doc:
+        expires_at = session_doc["expires_at"]
+        if isinstance(expires_at, str):
+            expires_at = datetime.fromisoformat(expires_at)
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at < datetime.now(timezone.utc):
+            raise HTTPException(status_code=401, detail="Session expired")
+        
+        user_doc = await db.users.find_one({"user_id": session_doc["user_id"]}, {"_id": 0})
+        if not user_doc:
+            raise HTTPException(status_code=401, detail="User not found")
+        return user_doc
+    
+    # Otherwise, decode JWT token
+    payload = decode_jwt_token(token)
+    user_doc = await db.users.find_one({"user_id": payload["user_id"]}, {"_id": 0})
+    if not user_doc:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user_doc
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+# ============ AUTH ROUTES ============
 
-# Add your routes to the router instead of directly to app
+@auth_router.post("/register", response_model=TokenResponse)
+async def register(user_data: UserCreate):
+    # Check if user exists
+    existing = await db.users.find_one({"email": user_data.email}, {"_id": 0})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    user_doc = {
+        "user_id": user_id,
+        "email": user_data.email,
+        "name": user_data.name,
+        "password_hash": hash_password(user_data.password),
+        "picture": None,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.users.insert_one(user_doc)
+    
+    token = create_jwt_token(user_id)
+    
+    user_response = UserResponse(
+        user_id=user_id,
+        email=user_data.email,
+        name=user_data.name,
+        picture=None,
+        created_at=datetime.now(timezone.utc)
+    )
+    
+    return TokenResponse(access_token=token, user=user_response)
+
+@auth_router.post("/login", response_model=TokenResponse)
+async def login(credentials: UserLogin):
+    user_doc = await db.users.find_one({"email": credentials.email}, {"_id": 0})
+    if not user_doc:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    if "password_hash" not in user_doc or not verify_password(credentials.password, user_doc["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    token = create_jwt_token(user_doc["user_id"])
+    
+    created_at = user_doc["created_at"]
+    if isinstance(created_at, str):
+        created_at = datetime.fromisoformat(created_at)
+    
+    user_response = UserResponse(
+        user_id=user_doc["user_id"],
+        email=user_doc["email"],
+        name=user_doc["name"],
+        picture=user_doc.get("picture"),
+        created_at=created_at
+    )
+    
+    return TokenResponse(access_token=token, user=user_response)
+
+@auth_router.post("/session")
+async def exchange_session(request: Request, response: Response):
+    """Exchange Google OAuth session_id for session data"""
+    body = await request.json()
+    session_id = body.get("session_id")
+    
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session_id required")
+    
+    # Call Emergent Auth to get session data
+    async with httpx.AsyncClient() as http_client:
+        try:
+            auth_response = await http_client.get(
+                "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+                headers={"X-Session-ID": session_id}
+            )
+            if auth_response.status_code != 200:
+                raise HTTPException(status_code=401, detail="Invalid session")
+            
+            session_data = auth_response.json()
+        except Exception as e:
+            logger.error(f"Auth service error: {e}")
+            raise HTTPException(status_code=500, detail="Authentication service error")
+    
+    # Check if user exists
+    user_doc = await db.users.find_one({"email": session_data["email"]}, {"_id": 0})
+    
+    if user_doc:
+        user_id = user_doc["user_id"]
+        # Update user info if needed
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$set": {
+                "name": session_data["name"],
+                "picture": session_data.get("picture")
+            }}
+        )
+    else:
+        # Create new user
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        user_doc = {
+            "user_id": user_id,
+            "email": session_data["email"],
+            "name": session_data["name"],
+            "picture": session_data.get("picture"),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.users.insert_one(user_doc)
+    
+    # Store session
+    session_token = session_data.get("session_token", f"session_{uuid.uuid4().hex}")
+    expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+    
+    await db.user_sessions.update_one(
+        {"user_id": user_id},
+        {"$set": {
+            "user_id": user_id,
+            "session_token": session_token,
+            "expires_at": expires_at.isoformat(),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }},
+        upsert=True
+    )
+    
+    # Set cookie
+    response.set_cookie(
+        key="session_token",
+        value=session_token,
+        httponly=True,
+        secure=True,
+        samesite="none",
+        path="/",
+        max_age=7 * 24 * 60 * 60
+    )
+    
+    # Get updated user doc
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    created_at = user_doc["created_at"]
+    if isinstance(created_at, str):
+        created_at = datetime.fromisoformat(created_at)
+    
+    return {
+        "user_id": user_id,
+        "email": user_doc["email"],
+        "name": user_doc["name"],
+        "picture": user_doc.get("picture"),
+        "created_at": created_at.isoformat()
+    }
+
+@auth_router.get("/me", response_model=UserResponse)
+async def get_me(user: dict = Depends(get_current_user)):
+    created_at = user["created_at"]
+    if isinstance(created_at, str):
+        created_at = datetime.fromisoformat(created_at)
+    
+    return UserResponse(
+        user_id=user["user_id"],
+        email=user["email"],
+        name=user["name"],
+        picture=user.get("picture"),
+        created_at=created_at
+    )
+
+@auth_router.post("/logout")
+async def logout(request: Request, response: Response):
+    token = request.cookies.get("session_token")
+    if token:
+        await db.user_sessions.delete_one({"session_token": token})
+    
+    response.delete_cookie(key="session_token", path="/")
+    return {"message": "Logged out successfully"}
+
+# ============ CONSENSUS ROUTES ============
+
+@consensus_router.post("/search", response_model=ConsensusResult)
+async def search_consensus(
+    consensus_request: ConsensusRequest,
+    user: dict = Depends(get_current_user)
+):
+    """Generate financial consensus using AI with web search"""
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    
+    # Map asset types to French labels
+    asset_labels = {
+        "action": "Action",
+        "etf": "ETF (Exchange Traded Fund)",
+        "crypto": "Cryptomonnaie",
+        "obligation": "Obligation"
+    }
+    
+    timeframe_labels = {
+        "court_terme": "Court terme (1-3 mois)",
+        "moyen_terme": "Moyen terme (6-12 mois)",
+        "long_terme": "Long terme (2-5 ans)"
+    }
+    
+    # Configure LLM based on model selection
+    model_configs = {
+        "gpt-5.2": ("openai", "gpt-5.2"),
+        "gemini-3-flash": ("gemini", "gemini-3-flash-preview"),
+        "claude-sonnet-4.5": ("anthropic", "claude-sonnet-4-5-20250929")
+    }
+    
+    provider, model_name = model_configs.get(consensus_request.model, ("openai", "gpt-5.2"))
+    
+    system_prompt = """Tu es un analyste financier expert. Tu dois fournir un consensus d'investissement basé sur les informations les plus récentes disponibles. 
+
+Ton analyse doit inclure:
+1. Un consensus global (Acheter Fort / Acheter / Conserver / Vendre / Vendre Fort)
+2. Un niveau de confiance (Élevé / Moyen / Faible)
+3. Les points clés qui soutiennent cette recommandation (4-6 points)
+4. Les sources d'information principales consultées
+
+Réponds en JSON avec la structure suivante:
+{
+    "consensus": "Ton analyse détaillée du consensus de marché",
+    "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
+    "confidence": "ELEVE | MOYEN | FAIBLE",
+    "key_points": ["point 1", "point 2", "point 3", "point 4"],
+    "sources": ["source 1", "source 2", "source 3"]
+}
+
+Sois précis, factuel et basé sur les tendances actuelles du marché."""
+
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"consensus_{uuid.uuid4().hex[:8]}",
+        system_message=system_prompt
+    ).with_model(provider, model_name)
+    
+    user_prompt = f"""Analyse le titre financier suivant et fournis un consensus d'investissement:
+
+- Ticker/Nom: {consensus_request.ticker}
+- Type d'actif: {asset_labels.get(consensus_request.asset_type, consensus_request.asset_type)}
+- Horizon d'investissement: {timeframe_labels.get(consensus_request.timeframe, consensus_request.timeframe)}
+
+Recherche les informations les plus récentes sur ce titre: prix actuel, tendances, recommandations d'analystes, actualités récentes, et indicateurs techniques. Fournis ensuite ton analyse complète."""
+
+    try:
+        user_message = UserMessage(text=user_prompt)
+        response_text = await chat.send_message(user_message)
+        
+        # Parse response
+        import json
+        import re
+        
+        # Try to extract JSON from response
+        json_match = re.search(r'\{[\s\S]*\}', response_text)
+        if json_match:
+            result_data = json.loads(json_match.group())
+        else:
+            # Fallback if no JSON found
+            result_data = {
+                "consensus": response_text,
+                "recommendation": "CONSERVER",
+                "confidence": "MOYEN",
+                "key_points": ["Analyse en cours", "Données partielles disponibles"],
+                "sources": ["Analyse IA"]
+            }
+        
+        search_id = f"search_{uuid.uuid4().hex[:12]}"
+        
+        # Store in database
+        search_doc = {
+            "id": search_id,
+            "user_id": user["user_id"],
+            "ticker": consensus_request.ticker,
+            "asset_type": consensus_request.asset_type,
+            "timeframe": consensus_request.timeframe,
+            "model": consensus_request.model,
+            "consensus": result_data.get("consensus", ""),
+            "recommendation": result_data.get("recommendation", "CONSERVER"),
+            "confidence": result_data.get("confidence", "MOYEN"),
+            "key_points": result_data.get("key_points", []),
+            "sources": result_data.get("sources", []),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        
+        await db.consensus_searches.insert_one(search_doc)
+        
+        return ConsensusResult(
+            id=search_id,
+            ticker=consensus_request.ticker,
+            asset_type=consensus_request.asset_type,
+            timeframe=consensus_request.timeframe,
+            model=consensus_request.model,
+            consensus=result_data.get("consensus", ""),
+            recommendation=result_data.get("recommendation", "CONSERVER"),
+            confidence=result_data.get("confidence", "MOYEN"),
+            key_points=result_data.get("key_points", []),
+            sources=result_data.get("sources", []),
+            created_at=datetime.now(timezone.utc)
+        )
+        
+    except Exception as e:
+        logger.error(f"LLM Error: {e}")
+        raise HTTPException(status_code=500, detail=f"AI service error: {str(e)}")
+
+@consensus_router.get("/history", response_model=List[SearchHistoryItem])
+async def get_search_history(
+    user: dict = Depends(get_current_user),
+    limit: int = 50
+):
+    """Get user's search history"""
+    searches = await db.consensus_searches.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0, "consensus": 0, "key_points": 0, "sources": 0}
+    ).sort("created_at", -1).limit(limit).to_list(limit)
+    
+    result = []
+    for search in searches:
+        created_at = search["created_at"]
+        if isinstance(created_at, str):
+            created_at = datetime.fromisoformat(created_at)
+        
+        result.append(SearchHistoryItem(
+            id=search["id"],
+            ticker=search["ticker"],
+            asset_type=search["asset_type"],
+            timeframe=search["timeframe"],
+            model=search["model"],
+            recommendation=search["recommendation"],
+            confidence=search["confidence"],
+            created_at=created_at
+        ))
+    
+    return result
+
+@consensus_router.get("/search/{search_id}", response_model=ConsensusResult)
+async def get_search_detail(
+    search_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """Get detailed search result"""
+    search_doc = await db.consensus_searches.find_one(
+        {"id": search_id, "user_id": user["user_id"]},
+        {"_id": 0}
+    )
+    
+    if not search_doc:
+        raise HTTPException(status_code=404, detail="Search not found")
+    
+    created_at = search_doc["created_at"]
+    if isinstance(created_at, str):
+        created_at = datetime.fromisoformat(created_at)
+    
+    return ConsensusResult(
+        id=search_doc["id"],
+        ticker=search_doc["ticker"],
+        asset_type=search_doc["asset_type"],
+        timeframe=search_doc["timeframe"],
+        model=search_doc["model"],
+        consensus=search_doc["consensus"],
+        recommendation=search_doc["recommendation"],
+        confidence=search_doc["confidence"],
+        key_points=search_doc["key_points"],
+        sources=search_doc["sources"],
+        created_at=created_at
+    )
+
+@consensus_router.delete("/search/{search_id}")
+async def delete_search(
+    search_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """Delete a search from history"""
+    result = await db.consensus_searches.delete_one(
+        {"id": search_id, "user_id": user["user_id"]}
+    )
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Search not found")
+    
+    return {"message": "Search deleted successfully"}
+
+# ============ ROOT ROUTES ============
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Consensus AI API", "version": "1.0.0"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+@api_router.get("/health")
+async def health():
+    return {"status": "healthy"}
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
-
-# Include the router in the main app
+# Include routers
+api_router.include_router(auth_router)
+api_router.include_router(consensus_router)
 app.include_router(api_router)
 
 app.add_middleware(
@@ -76,13 +554,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
