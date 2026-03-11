@@ -35,8 +35,10 @@ import {
   Star,
   RefreshCw,
   ListOrdered,
-  FileSearch
+  FileSearch,
+  LineChart
 } from 'lucide-react';
+import StockChartPopup from '../components/StockChartPopup';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -59,6 +61,7 @@ const Dashboard = () => {
   const [watchlist, setWatchlist] = useState([]);
   const [watchlistLoading, setWatchlistLoading] = useState(false);
   const [refreshingId, setRefreshingId] = useState(null);
+  const [chartSymbol, setChartSymbol] = useState(null);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated && !location.state?.user) {
@@ -562,9 +565,21 @@ const Dashboard = () => {
                     <h3 className="font-heading font-bold text-2xl">{result.ticker}</h3>
                   </div>
                   
-                  <div className={`flex items-center gap-2 px-4 py-2 rounded-md ${getRecommendationColor(result.recommendation)}`}>
-                    {getRecommendationIcon(result.recommendation)}
-                    <span className="font-bold">{result.recommendation?.replace('_', ' ')}</span>
+                  <div className="flex items-center gap-3">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setChartSymbol(result.ticker)}
+                      className="gap-2"
+                      data-testid="view-chart-btn"
+                    >
+                      <LineChart className="w-4 h-4" />
+                      Graphique
+                    </Button>
+                    <div className={`flex items-center gap-2 px-4 py-2 rounded-md ${getRecommendationColor(result.recommendation)}`}>
+                      {getRecommendationIcon(result.recommendation)}
+                      <span className="font-bold">{result.recommendation?.replace('_', ' ')}</span>
+                    </div>
                   </div>
                 </div>
 
@@ -686,6 +701,14 @@ const Dashboard = () => {
           </div>
         </div>
       </div>
+
+      {/* Stock Chart Popup */}
+      {chartSymbol && (
+        <StockChartPopup 
+          symbol={chartSymbol} 
+          onClose={() => setChartSymbol(null)} 
+        />
+      )}
     </div>
   );
 };

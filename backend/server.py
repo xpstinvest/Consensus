@@ -474,6 +474,64 @@ async def delete_user(user_id: str, admin: dict = Depends(get_admin)):
     
     return {"message": "User and all associated data deleted"}
 
+# ============ STOCK CHART DATA ============
+
+@api_router.get("/stocks/{symbol}/chart")
+async def get_stock_chart(symbol: str, period: str = "1mo"):
+    """Get historical stock data for charting"""
+    import yfinance as yf
+    
+    valid_periods = ["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y"]
+    if period not in valid_periods:
+        period = "1mo"
+    
+    try:
+        ticker = yf.Ticker(symbol)
+        hist = ticker.history(period=period)
+        
+        if hist.empty:
+            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
+        
+        # Get current info
+        info = ticker.info
+        
+        # Format data for chart
+        chart_data = []
+        for date, row in hist.iterrows():
+            chart_data.append({
+                "date": date.strftime("%Y-%m-%d"),
+                "open": round(row["Open"], 2),
+                "high": round(row["High"], 2),
+                "low": round(row["Low"], 2),
+                "close": round(row["Close"], 2),
+                "volume": int(row["Volume"])
+            })
+        
+        # Calculate change
+        if len(chart_data) >= 2:
+            first_close = chart_data[0]["close"]
+            last_close = chart_data[-1]["close"]
+            change = last_close - first_close
+            change_percent = (change / first_close) * 100 if first_close > 0 else 0
+        else:
+            change = 0
+            change_percent = 0
+        
+        return {
+            "symbol": symbol.upper(),
+            "name": info.get("shortName", info.get("longName", symbol)),
+            "currency": info.get("currency", "USD"),
+            "current_price": round(info.get("currentPrice", info.get("regularMarketPrice", chart_data[-1]["close"] if chart_data else 0)), 2),
+            "change": round(change, 2),
+            "change_percent": round(change_percent, 2),
+            "period": period,
+            "data": chart_data
+        }
+        
+    except Exception as e:
+        logger.error(f"Stock chart error for {symbol}: {e}")
+        raise HTTPException(status_code=500, detail=f"Error fetching data for {symbol}")
+
 # ============ CONSENSUS ROUTES ============
 
 @consensus_router.post("/search", response_model=ConsensusResult)

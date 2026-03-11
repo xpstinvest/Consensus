@@ -19,8 +19,10 @@ import {
   Star,
   User,
   ListOrdered,
-  FileSearch
+  FileSearch,
+  LineChart
 } from 'lucide-react';
+import StockChartPopup from '../components/StockChartPopup';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -38,6 +40,7 @@ const Suggestions = () => {
   // Results state
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState(null);
+  const [chartSymbol, setChartSymbol] = useState(null);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -360,6 +363,14 @@ const Suggestions = () => {
                   <div className="flex items-center gap-2 ml-4">
                     <Button
                       variant="ghost"
+                      size="icon"
+                      onClick={() => setChartSymbol(item.ticker)}
+                      title="Voir le graphique"
+                    >
+                      <LineChart className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
                       size="sm"
                       onClick={() => navigate(`/dashboard?ticker=${item.ticker}`)}
                     >
@@ -380,6 +391,14 @@ const Suggestions = () => {
           </div>
         )}
       </div>
+
+      {/* Stock Chart Popup */}
+      {chartSymbol && (
+        <StockChartPopup 
+          symbol={chartSymbol} 
+          onClose={() => setChartSymbol(null)} 
+        />
+      )}
     </div>
   );
 };
