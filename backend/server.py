@@ -628,6 +628,67 @@ async def fetch_live_context(ticker: str, asset_type: str) -> str:
 
     return "\n".join(context_parts) if context_parts else ""
 
+
+async def fetch_market_context(asset_type: str, regulation: str, horizon: str) -> str:
+    """Fetch live market context for suggestions (general market search, not ticker-specific)"""
+    context_parts = []
+
+    # 1. Get major index data via yfinance
+    try:
+        import yfinance as yf
+        indices = {"^GSPC": "S&P 500", "^IXIC": "NASDAQ", "^DJI": "Dow Jones"}
+        if regulation == "eu":
+            indices = {"^STOXX50E": "Euro Stoxx 50", "^FTSE": "FTSE 100", "^GDAXI": "DAX"}
+
+        idx_section = "--- INDICES DE MARCHÉ EN TEMPS RÉEL ---\n"
+        for symbol, name in indices.items():
+            try:
+                t = yf.Ticker(symbol)
+                info = t.info
+                price = info.get("regularMarketPrice", "N/A")
+                change = info.get("regularMarketChangePercent", "N/A")
+                idx_section += f"{name}: {price} ({'+' if isinstance(change, (int, float)) and change > 0 else ''}{change}%)\n"
+            except Exception:
+                pass
+        context_parts.append(idx_section)
+    except Exception as e:
+        logger.warning(f"Index data fetch failed: {e}")
+
+    # 2. Web search for market trends
+    try:
+        from duckduckgo_search import DDGS
+
+        asset_query_map = {
+            "action": "best stocks to buy",
+            "etf": "best ETF to invest in"
+        }
+        reg_map = {"us": "US", "eu": "Europe", "tout": "global"}
+        horizon_map = {
+            "1_mois": "short term 1 month",
+            "3_mois": "short term 3 months",
+            "6_mois": "medium term 6 months",
+            "1_an": "1 year",
+            "5_ans": "long term 5 years",
+            "10_ans": "long term 10 years"
+        }
+
+        query = f"{asset_query_map.get(asset_type, 'best investments')} {reg_map.get(regulation, '')} {horizon_map.get(horizon, '')} {datetime.now().strftime('%Y')}"
+
+        with DDGS() as ddgs:
+            results = list(ddgs.text(query, max_results=7))
+
+        if results:
+            web_section = "--- RÉSULTATS DE RECHERCHE WEB (TENDANCES MARCHÉ) ---\n"
+            for r in results:
+                web_section += f"• {r.get('title', '')}\n"
+                web_section += f"  {r.get('body', '')[:300]}\n"
+                web_section += f"  Source: {r.get('href', '')}\n\n"
+            context_parts.append(web_section)
+    except Exception as e:
+        logger.warning(f"Market web search failed: {e}")
+
+    return "\n".join(context_parts) if context_parts else ""
+
 # ============ CONSENSUS ROUTES ============
 
 @consensus_router.post("/search", response_model=ConsensusResult)
@@ -797,14 +858,16 @@ async def generate_suggestions(
     
     provider, model_name = model_configs.get(request.model, ("openai", "gpt-5.2"))
     
-    system_prompt = """Tu es un analyste financier expert. Tu dois générer une liste de 10 titres financiers recommandés selon les critères donnés.
+    system_prompt = """Tu es un analyste financier expert. Tu dois générer une liste de 10 titres financiers recommandés selon les critères donnés et les DONNÉES DE MARCHÉ EN TEMPS RÉEL fournies.
+
+IMPORTANT: Base tes recommandations sur les données réelles fournies (indices de marché, tendances actuelles, articles récents). Ne recommande que des titres pertinents et actuels.
 
 Pour chaque titre, fournis:
-- Le ticker/symbole
+- Le ticker/symbole exact
 - Le nom complet
 - Ta recommandation (ACHETER_FORT, ACHETER, CONSERVER, VENDRE, VENDRE_FORT)
 - Le niveau de confiance (ELEVE, MOYEN, FAIBLE)
-- Une courte raison (1-2 phrases)
+- Une courte raison basée sur des données réelles (1-2 phrases)
 
 Réponds UNIQUEMENT en JSON avec cette structure exacte:
 {
@@ -814,12 +877,13 @@ Réponds UNIQUEMENT en JSON avec cette structure exacte:
             "name": "Apple Inc.",
             "recommendation": "ACHETER",
             "confidence": "ELEVE",
-            "reason": "Croissance solide des services et de l'écosystème."
+            "reason": "Croissance solide des services et prix actuel sous l'objectif analystes."
         }
     ]
-}
+}"""
 
-Base tes recommandations sur les tendances actuelles du marché, les fondamentaux et le consensus des analystes."""
+    # Fetch live market context
+    live_context = await fetch_market_context(request.asset_type, request.regulation, request.horizon)
 
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
@@ -834,7 +898,9 @@ Critères:
 - Régulation/Marché: {regulation_labels.get(request.regulation, request.regulation)}
 - Horizon d'investissement: {horizon_labels.get(request.horizon, request.horizon)}
 
-Fournis des titres diversifiés avec différents niveaux de risque et de potentiel. Assure-toi que les titres correspondent bien à la régulation demandée ({request.regulation.upper()})."""
+{live_context}
+
+Base tes recommandations sur les données de marché en temps réel et les résultats de recherche web ci-dessus. Fournis des titres diversifiés avec différents niveaux de risque. Assure-toi que les titres correspondent bien à la régulation demandée ({request.regulation.upper()})."""
 
     try:
         user_message = UserMessage(text=user_prompt)

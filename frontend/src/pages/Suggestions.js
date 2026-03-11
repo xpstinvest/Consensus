@@ -21,7 +21,8 @@ import {
   ListOrdered,
   FileSearch,
   LineChart,
-  Zap
+  Zap,
+  Globe
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -261,9 +262,14 @@ const Suggestions = () => {
                   {assetType === 'action' ? 'Actions' : 'ETFs'} • {regulation.toUpperCase()} • {horizon.replace('_', ' ')}
                 </p>
               </div>
-              <div className="ml-auto flex items-center gap-2 badge-neutral">
-                <Brain className="w-4 h-4" />
-                <span className="text-mono-sm">{suggestions.model}</span>
+              <div className="ml-auto flex items-center gap-3">
+                <div className="flex items-center gap-1.5 text-green-400 text-mono-sm">
+                  <Globe className="w-4 h-4" /> Données en direct
+                </div>
+                <div className="flex items-center gap-2 badge-neutral">
+                  <Brain className="w-4 h-4" />
+                  <span className="text-mono-sm">{suggestions.model}</span>
+                </div>
               </div>
             </div>
 
