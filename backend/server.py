@@ -58,6 +58,10 @@ class UserLogin(BaseModel):
     email: EmailStr
     password: str
 
+class AdminLogin(BaseModel):
+    username: str
+    password: str
+
 class UserResponse(BaseModel):
     user_id: str
     email: str
@@ -363,6 +367,110 @@ async def logout(request: Request, response: Response):
     
     response.delete_cookie(key="session_token", path="/")
     return {"message": "Logged out successfully"}
+
+# ============ ADMIN ROUTES ============
+
+ADMIN_USERNAME = "consensus"
+ADMIN_PASSWORD = "728592"
+
+@auth_router.post("/admin/login")
+async def admin_login(credentials: AdminLogin):
+    """Admin login with hardcoded credentials"""
+    if credentials.username != ADMIN_USERNAME or credentials.password != ADMIN_PASSWORD:
+        raise HTTPException(status_code=401, detail="Invalid admin credentials")
+    
+    # Create admin token
+    admin_token = f"admin_{uuid.uuid4().hex}"
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
+    
+    await db.admin_sessions.update_one(
+        {"username": ADMIN_USERNAME},
+        {"$set": {
+            "username": ADMIN_USERNAME,
+            "token": admin_token,
+            "expires_at": expires_at.isoformat(),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }},
+        upsert=True
+    )
+    
+    return {"token": admin_token, "username": ADMIN_USERNAME}
+
+async def get_admin(request: Request) -> dict:
+    """Verify admin token"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Admin token required")
+    
+    token = auth_header.split(" ")[1]
+    
+    session = await db.admin_sessions.find_one({"token": token}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    
+    expires_at = datetime.fromisoformat(session["expires_at"])
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=401, detail="Admin session expired")
+    
+    return {"username": session["username"]}
+
+@auth_router.get("/admin/stats")
+async def get_admin_stats(admin: dict = Depends(get_admin)):
+    """Get platform statistics for admin"""
+    total_users = await db.users.count_documents({})
+    total_searches = await db.consensus_searches.count_documents({})
+    total_suggestions = await db.suggestions.count_documents({})
+    total_watchlist = await db.watchlist.count_documents({})
+    
+    # Recent users
+    recent_users = await db.users.find(
+        {},
+        {"_id": 0, "password_hash": 0}
+    ).sort("created_at", -1).limit(10).to_list(10)
+    
+    # Recent searches
+    recent_searches = await db.consensus_searches.find(
+        {},
+        {"_id": 0, "consensus": 0, "key_points": 0, "sources": 0}
+    ).sort("created_at", -1).limit(20).to_list(20)
+    
+    return {
+        "stats": {
+            "total_users": total_users,
+            "total_searches": total_searches,
+            "total_suggestions": total_suggestions,
+            "total_watchlist_items": total_watchlist
+        },
+        "recent_users": recent_users,
+        "recent_searches": recent_searches
+    }
+
+@auth_router.get("/admin/users")
+async def get_all_users(admin: dict = Depends(get_admin)):
+    """Get all users for admin"""
+    users = await db.users.find(
+        {},
+        {"_id": 0, "password_hash": 0}
+    ).sort("created_at", -1).to_list(1000)
+    
+    return {"users": users}
+
+@auth_router.delete("/admin/users/{user_id}")
+async def delete_user(user_id: str, admin: dict = Depends(get_admin)):
+    """Delete a user (admin only)"""
+    result = await db.users.delete_one({"user_id": user_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Also delete user's data
+    await db.user_sessions.delete_many({"user_id": user_id})
+    await db.consensus_searches.delete_many({"user_id": user_id})
+    await db.watchlist.delete_many({"user_id": user_id})
+    
+    return {"message": "User and all associated data deleted"}
 
 # ============ CONSENSUS ROUTES ============
 
