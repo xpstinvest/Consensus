@@ -54,17 +54,23 @@ Application de generation de consensus financiers utilisant l'IA pour rechercher
 
 ### v1.3 - UI Redesign & Uniformity (March 11, 2026)
 - [x] Dark/light theme with tech/finance aesthetic
-- [x] Comprehensive design system in index.css (typography, cards, pills, badges, effects)
-- [x] Uniform styling across ALL pages (Landing, Login, Register, Dashboard, Suggestions, Admin, ChartPopup)
-- [x] Standardized headers (h-14, max-w-6xl, w-8 h-8 logo, text-h3 brand)
-- [x] Consistent typography classes (text-h1/h2/h3, text-body, text-label, text-mono, etc.)
-- [x] Unified card containers (card-base), pill selectors (pill-active/pill-default), badges (badge-success/warning/danger)
+- [x] Comprehensive design system in index.css
+- [x] Uniform styling across ALL pages
+- [x] Standardized headers, typography, cards, pills, badges
+
+### v1.4 - AI Model Comparison (March 11, 2026)
+- [x] "Comparer 3 IA" button on Dashboard
+- [x] Backend /api/consensus/compare endpoint using asyncio.gather for parallel calls
+- [x] 3-column responsive grid showing side-by-side results from GPT-5.2, Gemini 3, Claude
+- [x] Each card shows: model name, recommendation badge, confidence, consensus, key points, sources
+- [x] Error handling per-model (if one model fails, others still show)
+- [x] Results stored in search history for each model
+- [x] Chart button accessible from comparison view
 
 ## Prioritized Backlog
 
 ### P1 (High)
 - [ ] Export results to PDF/CSV
-- [ ] Comparative analysis between AI models
 - [ ] Price alerts integration
 
 ### P2 (Medium)
@@ -76,9 +82,10 @@ Application de generation de consensus financiers utilisant l'IA pour rechercher
 
 ## Technical Notes
 - EMERGENT_LLM_KEY used for all AI integrations
-- MongoDB collections: users, consensus_searches, watchlist, suggestions, user_sessions
+- MongoDB collections: users, consensus_searches, watchlist, suggestions, user_sessions, admin_sessions
 - All API routes prefixed with /api
 - yfinance for stock data (no API key needed)
+- Compare endpoint uses asyncio.gather for parallel model calls
 
 ## Credentials
 - Admin: username=consensus, password=728592
