@@ -119,8 +119,9 @@ class WatchlistCreate(BaseModel):
     timeframe: str
 
 class SuggestionsRequest(BaseModel):
-    asset_type: str  # action, etf, crypto, obligation
-    timeframe: str   # court_terme, moyen_terme, long_terme
+    asset_type: str  # action, etf
+    regulation: str  # tout, us, eu
+    horizon: str     # 1_mois, 3_mois, 6_mois, 1_an, 5_ans, 10_ans
     model: str       # gpt-5.2, gemini-3-flash, claude-sonnet-4.5
 
 class SuggestedTicker(BaseModel):
@@ -133,7 +134,8 @@ class SuggestedTicker(BaseModel):
 class SuggestionsResponse(BaseModel):
     id: str
     asset_type: str
-    timeframe: str
+    regulation: str
+    horizon: str
     model: str
     suggestions: List[SuggestedTicker]
     created_at: datetime
@@ -608,15 +610,22 @@ async def generate_suggestions(
     
     asset_labels = {
         "action": "Actions (stocks)",
-        "etf": "ETF (Exchange Traded Funds)",
-        "crypto": "Cryptomonnaies",
-        "obligation": "Obligations (bonds)"
+        "etf": "ETF (Exchange Traded Funds)"
     }
     
-    timeframe_labels = {
-        "court_terme": "Court terme (1-3 mois)",
-        "moyen_terme": "Moyen terme (6-12 mois)",
-        "long_terme": "Long terme (2-5 ans)"
+    regulation_labels = {
+        "tout": "Marchés mondiaux (toutes régulations)",
+        "us": "Marchés américains (NYSE, NASDAQ)",
+        "eu": "Marchés européens (Euronext, XETRA, LSE)"
+    }
+    
+    horizon_labels = {
+        "1_mois": "1 mois",
+        "3_mois": "3 mois",
+        "6_mois": "6 mois",
+        "1_an": "1 an",
+        "5_ans": "5 ans",
+        "10_ans": "10 ans"
     }
     
     model_configs = {
@@ -657,13 +666,14 @@ Base tes recommandations sur les tendances actuelles du marché, les fondamentau
         system_message=system_prompt
     ).with_model(provider, model_name)
     
-    user_prompt = f"""Génère une liste de 10 {asset_labels.get(request.asset_type, request.asset_type)} recommandés pour un horizon d'investissement {timeframe_labels.get(request.timeframe, request.timeframe)}.
+    user_prompt = f"""Génère une liste de 10 {asset_labels.get(request.asset_type, request.asset_type)} recommandés.
 
 Critères:
 - Type d'actif: {asset_labels.get(request.asset_type, request.asset_type)}
-- Horizon: {timeframe_labels.get(request.timeframe, request.timeframe)}
+- Régulation/Marché: {regulation_labels.get(request.regulation, request.regulation)}
+- Horizon d'investissement: {horizon_labels.get(request.horizon, request.horizon)}
 
-Fournis des titres diversifiés avec différents niveaux de risque et de potentiel. Inclus des titres populaires et quelques opportunités moins connues."""
+Fournis des titres diversifiés avec différents niveaux de risque et de potentiel. Assure-toi que les titres correspondent bien à la régulation demandée ({request.regulation.upper()})."""
 
     try:
         user_message = UserMessage(text=user_prompt)
@@ -695,7 +705,8 @@ Fournis des titres diversifiés avec différents niveaux de risque et de potenti
             "id": suggestion_id,
             "user_id": user["user_id"],
             "asset_type": request.asset_type,
-            "timeframe": request.timeframe,
+            "regulation": request.regulation,
+            "horizon": request.horizon,
             "model": request.model,
             "suggestions": [s.model_dump() for s in suggestions],
             "created_at": datetime.now(timezone.utc).isoformat()
@@ -706,7 +717,8 @@ Fournis des titres diversifiés avec différents niveaux de risque et de potenti
         return SuggestionsResponse(
             id=suggestion_id,
             asset_type=request.asset_type,
-            timeframe=request.timeframe,
+            regulation=request.regulation,
+            horizon=request.horizon,
             model=request.model,
             suggestions=suggestions,
             created_at=datetime.now(timezone.utc)

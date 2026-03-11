@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -34,10 +34,8 @@ import {
   User,
   Star,
   RefreshCw,
-  Plus,
-  Eye,
   ListOrdered,
-  Lightbulb
+  FileSearch
 } from 'lucide-react';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
@@ -45,10 +43,11 @@ const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 const Dashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { user, logout, token, isAuthenticated, loading: authLoading } = useAuth();
   const { theme, toggleTheme } = useTheme();
 
-  const [ticker, setTicker] = useState('');
+  const [ticker, setTicker] = useState(searchParams.get('ticker') || '');
   const [assetType, setAssetType] = useState('action');
   const [timeframe, setTimeframe] = useState('moyen_terme');
   const [model, setModel] = useState('gpt-5.2');
@@ -60,24 +59,27 @@ const Dashboard = () => {
   const [watchlist, setWatchlist] = useState([]);
   const [watchlistLoading, setWatchlistLoading] = useState(false);
   const [refreshingId, setRefreshingId] = useState(null);
-  const [activeTab, setActiveTab] = useState('search'); // 'search' | 'watchlist'
-  const [suggestions, setSuggestions] = useState(null);
-  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
 
-  // Check authentication
   useEffect(() => {
     if (!authLoading && !isAuthenticated && !location.state?.user) {
       navigate('/login');
     }
   }, [authLoading, isAuthenticated, navigate, location.state]);
 
-  // Load history on mount
   useEffect(() => {
     if (isAuthenticated || location.state?.user) {
       loadHistory();
       loadWatchlist();
     }
   }, [isAuthenticated, location.state]);
+
+  // Auto-search if ticker from URL
+  useEffect(() => {
+    const tickerFromUrl = searchParams.get('ticker');
+    if (tickerFromUrl && isAuthenticated) {
+      setTicker(tickerFromUrl);
+    }
+  }, [searchParams, isAuthenticated]);
 
   const getAuthHeaders = () => {
     if (token) {
@@ -113,6 +115,43 @@ const Dashboard = () => {
       console.error('Error loading watchlist:', error);
     } finally {
       setWatchlistLoading(false);
+    }
+  };
+
+  const handleSearch = async (e) => {
+    e.preventDefault();
+    
+    if (!ticker.trim()) {
+      toast.error('Veuillez entrer un ticker ou nom de titre');
+      return;
+    }
+
+    setLoading(true);
+    setResult(null);
+
+    try {
+      const response = await axios.post(
+        `${API}/consensus/search`,
+        {
+          ticker: ticker.trim(),
+          asset_type: assetType,
+          timeframe: timeframe,
+          model: model
+        },
+        {
+          headers: getAuthHeaders(),
+          withCredentials: true
+        }
+      );
+      
+      setResult(response.data);
+      loadHistory();
+      toast.success('Analyse générée avec succès !');
+    } catch (error) {
+      console.error('Search error:', error);
+      toast.error(error.response?.data?.detail || 'Erreur lors de la recherche');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -174,94 +213,6 @@ const Dashboard = () => {
       toast.error(error.response?.data?.detail || 'Erreur');
     } finally {
       setRefreshingId(null);
-    }
-  };
-
-  const generateSuggestions = async () => {
-    setSuggestionsLoading(true);
-    setSuggestions(null);
-    
-    try {
-      const response = await axios.post(
-        `${API}/consensus/suggestions`,
-        {
-          asset_type: assetType,
-          timeframe: timeframe,
-          model: model
-        },
-        {
-          headers: getAuthHeaders(),
-          withCredentials: true
-        }
-      );
-      setSuggestions(response.data);
-      toast.success('Liste générée avec succès !');
-    } catch (error) {
-      toast.error(error.response?.data?.detail || 'Erreur lors de la génération');
-    } finally {
-      setSuggestionsLoading(false);
-    }
-  };
-
-  const addSuggestionToWatchlist = async (suggestion) => {
-    try {
-      await axios.post(
-        `${API}/consensus/watchlist`,
-        {
-          ticker: suggestion.ticker,
-          asset_type: assetType,
-          timeframe: timeframe
-        },
-        {
-          headers: getAuthHeaders(),
-          withCredentials: true
-        }
-      );
-      toast.success(`${suggestion.ticker} ajouté à la watchlist !`);
-      loadWatchlist();
-    } catch (error) {
-      if (error.response?.status === 400) {
-        toast.error('Déjà dans la watchlist');
-      } else {
-        toast.error('Erreur');
-      }
-    }
-  };
-
-  const handleSearch = async (e) => {
-    e.preventDefault();
-    
-    if (!ticker.trim()) {
-      toast.error('Veuillez entrer un ticker ou nom de titre');
-      return;
-    }
-
-    setLoading(true);
-    setResult(null);
-
-    try {
-      const response = await axios.post(
-        `${API}/consensus/search`,
-        {
-          ticker: ticker.trim(),
-          asset_type: assetType,
-          timeframe: timeframe,
-          model: model
-        },
-        {
-          headers: getAuthHeaders(),
-          withCredentials: true
-        }
-      );
-      
-      setResult(response.data);
-      loadHistory();
-      toast.success('Analyse générée avec succès !');
-    } catch (error) {
-      console.error('Search error:', error);
-      toast.error(error.response?.data?.detail || 'Erreur lors de la recherche');
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -358,13 +309,26 @@ const Dashboard = () => {
     <div className="min-h-screen bg-background noise-overlay" data-testid="dashboard-page">
       {/* Header */}
       <header className="glass border-b border-border/40 sticky top-0 z-50">
-        <div className="max-w-full mx-auto px-6 py-4 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-primary rounded-md flex items-center justify-center">
               <BarChart3 className="w-6 h-6 text-primary-foreground" />
             </div>
             <span className="font-heading font-bold text-xl">Consensus AI</span>
           </div>
+
+          <nav className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" className="gap-2">
+              <FileSearch className="w-4 h-4" />
+              Recherche titre
+            </Button>
+            <Link to="/suggestions">
+              <Button variant="ghost" size="sm" className="gap-2">
+                <ListOrdered className="w-4 h-4" />
+                Liste de titres
+              </Button>
+            </Link>
+          </nav>
 
           <div className="flex items-center gap-4">
             <Button
@@ -420,8 +384,8 @@ const Dashboard = () => {
                   <Search className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <h2 className="font-heading font-bold text-lg">Recherche de Consensus</h2>
-                  <p className="text-sm text-muted-foreground">Analysez n'importe quel titre financier</p>
+                  <h2 className="font-heading font-bold text-lg">Recherche par Titre</h2>
+                  <p className="text-sm text-muted-foreground">Analysez un titre financier précis</p>
                 </div>
               </div>
 
@@ -483,138 +447,39 @@ const Dashboard = () => {
                   </div>
                 </div>
 
-                <Button
-                  type="submit"
-                  className="w-full h-12 btn-scale"
-                  disabled={loading}
-                  data-testid="search-btn"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                      Analyse en cours...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-5 h-5 mr-2" />
-                      Générer le Consensus
-                    </>
-                  )}
-                </Button>
+                <div className="flex gap-3">
+                  <Button
+                    type="submit"
+                    className="flex-1 h-12 btn-scale"
+                    disabled={loading}
+                    data-testid="search-btn"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                        Analyse en cours...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-5 h-5 mr-2" />
+                        Analyser
+                      </>
+                    )}
+                  </Button>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full h-10"
-                  onClick={addToWatchlist}
-                  disabled={!ticker.trim()}
-                  data-testid="add-watchlist-btn"
-                >
-                  <Star className="w-4 h-4 mr-2" />
-                  Ajouter à la Watchlist
-                </Button>
-
-                <div className="relative">
-                  <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-border"></div>
-                  </div>
-                  <div className="relative flex justify-center text-sm">
-                    <span className="bg-card px-4 text-muted-foreground">ou</span>
-                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-12"
+                    onClick={addToWatchlist}
+                    disabled={!ticker.trim()}
+                    data-testid="add-watchlist-btn"
+                  >
+                    <Star className="w-5 h-5" />
+                  </Button>
                 </div>
-
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="w-full h-12"
-                  onClick={generateSuggestions}
-                  disabled={suggestionsLoading}
-                  data-testid="generate-suggestions-btn"
-                >
-                  {suggestionsLoading ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                      Génération en cours...
-                    </>
-                  ) : (
-                    <>
-                      <Lightbulb className="w-5 h-5 mr-2" />
-                      Générer 10 Suggestions
-                    </>
-                  )}
-                </Button>
               </form>
             </div>
-
-            {/* Suggestions Results */}
-            {suggestions && (
-              <div className="bg-card border border-border rounded-md p-6" data-testid="suggestions-section">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-primary/10 rounded-md flex items-center justify-center">
-                      <ListOrdered className="w-5 h-5 text-primary" />
-                    </div>
-                    <div>
-                      <h2 className="font-heading font-bold text-lg">Suggestions IA</h2>
-                      <p className="text-sm text-muted-foreground">
-                        {assetTypeLabels[suggestions.asset_type]} • {timeframeLabels[suggestions.timeframe]}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Brain className="w-4 h-4" />
-                    {suggestions.model}
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  {suggestions.suggestions.map((item, index) => (
-                    <div 
-                      key={index}
-                      className="flex items-center justify-between p-4 bg-muted/30 rounded-md hover:bg-muted/50 transition-colors"
-                      data-testid={`suggestion-item-${index}`}
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-3 flex-wrap">
-                          <span className="font-mono text-sm text-muted-foreground">#{index + 1}</span>
-                          <span className="font-heading font-bold">{item.ticker}</span>
-                          <span className="text-sm text-muted-foreground truncate">{item.name}</span>
-                          <span className={`text-xs font-medium px-2 py-1 rounded ${getRecommendationColor(item.recommendation)}`}>
-                            {item.recommendation?.replace('_', ' ')}
-                          </span>
-                          <span className={`text-xs ${getConfidenceColor(item.confidence)}`}>
-                            {item.confidence}
-                          </span>
-                        </div>
-                        <p className="text-sm text-muted-foreground mt-2 line-clamp-2">{item.reason}</p>
-                      </div>
-                      <div className="flex items-center gap-2 ml-4">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setTicker(item.ticker);
-                            handleSearch({ preventDefault: () => {} });
-                          }}
-                          data-testid={`analyze-suggestion-${index}`}
-                        >
-                          <Search className="w-4 h-4 mr-1" />
-                          Analyser
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => addSuggestionToWatchlist(item)}
-                          data-testid={`add-suggestion-${index}`}
-                        >
-                          <Star className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {/* Watchlist Section */}
             {watchlist.length > 0 && (
@@ -626,7 +491,7 @@ const Dashboard = () => {
                     </div>
                     <div>
                       <h2 className="font-heading font-bold text-lg">Ma Watchlist</h2>
-                      <p className="text-sm text-muted-foreground">{watchlist.length} titre{watchlist.length > 1 ? 's' : ''} suivi{watchlist.length > 1 ? 's' : ''}</p>
+                      <p className="text-sm text-muted-foreground">{watchlist.length} titre{watchlist.length > 1 ? 's' : ''}</p>
                     </div>
                   </div>
                 </div>
@@ -649,8 +514,6 @@ const Dashboard = () => {
                         </div>
                         <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                           <span>{assetTypeLabels[item.asset_type]}</span>
-                          <span>•</span>
-                          <span>{timeframeLabels[item.timeframe]}</span>
                           {item.last_updated && (
                             <>
                               <span>•</span>
@@ -665,7 +528,6 @@ const Dashboard = () => {
                           size="icon"
                           onClick={() => refreshWatchlistItem(item.id)}
                           disabled={refreshingId === item.id}
-                          data-testid={`refresh-watchlist-${item.id}`}
                         >
                           <RefreshCw className={`w-4 h-4 ${refreshingId === item.id ? 'animate-spin' : ''}`} />
                         </Button>
@@ -673,7 +535,6 @@ const Dashboard = () => {
                           variant="ghost"
                           size="icon"
                           onClick={() => removeFromWatchlist(item.id)}
-                          data-testid={`remove-watchlist-${item.id}`}
                         >
                           <Trash2 className="w-4 h-4 text-destructive" />
                         </Button>
@@ -687,7 +548,6 @@ const Dashboard = () => {
             {/* Results */}
             {result && (
               <div className="bg-card border border-border rounded-md p-6 space-y-6" data-testid="result-card">
-                {/* Header */}
                 <div className="flex items-start justify-between">
                   <div>
                     <div className="flex items-center gap-2 mb-2">
@@ -708,7 +568,6 @@ const Dashboard = () => {
                   </div>
                 </div>
 
-                {/* Confidence & Model */}
                 <div className="flex items-center gap-6">
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-muted-foreground">Confiance:</span>
@@ -726,13 +585,11 @@ const Dashboard = () => {
                   </div>
                 </div>
 
-                {/* Consensus Text */}
                 <div className="bg-muted/30 rounded-md p-4">
                   <h4 className="font-heading font-bold mb-3">Analyse du Consensus</h4>
                   <p className="text-sm leading-relaxed whitespace-pre-wrap">{result.consensus}</p>
                 </div>
 
-                {/* Key Points */}
                 {result.key_points?.length > 0 && (
                   <div>
                     <h4 className="font-heading font-bold mb-3">Points Clés</h4>
@@ -747,7 +604,6 @@ const Dashboard = () => {
                   </div>
                 )}
 
-                {/* Sources */}
                 {result.sources?.length > 0 && (
                   <div>
                     <h4 className="font-heading font-bold mb-3">Sources</h4>
@@ -793,7 +649,6 @@ const Dashboard = () => {
                       key={item.id}
                       className="group p-3 bg-muted/30 rounded-md hover:bg-muted/50 transition-colors cursor-pointer"
                       onClick={() => loadSearchDetail(item.id)}
-                      data-testid={`history-item-${item.id}`}
                     >
                       <div className="flex items-start justify-between">
                         <div className="flex-1 min-w-0">
@@ -819,7 +674,6 @@ const Dashboard = () => {
                             e.stopPropagation();
                             handleDeleteHistory(item.id);
                           }}
-                          data-testid={`delete-history-${item.id}`}
                         >
                           <Trash2 className="w-4 h-4 text-destructive" />
                         </Button>
