@@ -41,10 +41,10 @@ const Landing = () => {
       
       {/* Header */}
       <header className="glass border-b border-border sticky top-0 z-50">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-primary/15 border border-primary/30 rounded-lg flex items-center justify-center">
-              <BarChart3 className="w-5 h-5 text-primary" />
+            <div className="w-8 h-8 bg-primary/15 border border-primary/30 rounded-lg flex items-center justify-center">
+              <BarChart3 className="w-4 h-4 text-primary" />
             </div>
             <span className="text-h3">Consensus<span className="text-primary">AI</span></span>
           </div>

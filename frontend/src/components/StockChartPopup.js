@@ -76,19 +76,19 @@ const StockChartPopup = ({ symbol, onClose }) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
       return (
-        <div className="bg-card border border-border rounded-md p-3 shadow-lg">
-          <p className="text-sm font-medium mb-2">{formatDate(label)}</p>
-          <div className="space-y-1 text-sm">
-            <p className="text-muted-foreground">
+        <div className="bg-card border border-border rounded-lg p-3 shadow-lg">
+          <p className="text-body-sm font-medium mb-2">{formatDate(label)}</p>
+          <div className="space-y-1">
+            <p className="text-body-sm text-muted-foreground">
               Ouverture: <span className="text-foreground font-medium">{formatPrice(data.open)}</span>
             </p>
-            <p className="text-muted-foreground">
+            <p className="text-body-sm text-muted-foreground">
               Haut: <span className="text-green-500 font-medium">{formatPrice(data.high)}</span>
             </p>
-            <p className="text-muted-foreground">
+            <p className="text-body-sm text-muted-foreground">
               Bas: <span className="text-red-500 font-medium">{formatPrice(data.low)}</span>
             </p>
-            <p className="text-muted-foreground">
+            <p className="text-body-sm text-muted-foreground">
               Clôture: <span className="text-foreground font-medium">{formatPrice(data.close)}</span>
             </p>
           </div>
@@ -103,7 +103,7 @@ const StockChartPopup = ({ symbol, onClose }) => {
   return (
     <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4" onClick={onClose}>
       <div 
-        className="bg-card border border-border/50 rounded-xl w-full max-w-3xl max-h-[90vh] overflow-hidden"
+        className="card-base w-full max-w-3xl max-h-[90vh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         data-testid="stock-chart-popup"
       >
@@ -111,16 +111,16 @@ const StockChartPopup = ({ symbol, onClose }) => {
         <div className="flex items-center justify-between p-4 border-b border-border">
           <div className="flex items-center gap-4">
             <div>
-              <h2 className="font-heading font-bold text-xl flex items-center gap-2">
+              <h2 className="text-h2 flex items-center gap-2">
                 {chartData?.symbol || symbol}
                 {chartData && (
-                  <span className={`text-sm font-normal ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
+                  <span className={`text-body-sm font-normal ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
                     {isPositive ? '+' : ''}{chartData.change_percent.toFixed(2)}%
                   </span>
                 )}
               </h2>
               {chartData?.name && (
-                <p className="text-sm text-muted-foreground">{chartData.name}</p>
+                <p className="text-body-sm text-muted-foreground">{chartData.name}</p>
               )}
             </div>
           </div>
@@ -128,16 +128,16 @@ const StockChartPopup = ({ symbol, onClose }) => {
           <div className="flex items-center gap-4">
             {chartData && (
               <div className="text-right">
-                <div className="font-heading font-bold text-2xl">
+                <div className="text-h1">
                   {formatPrice(chartData.current_price)}
                 </div>
-                <div className={`text-sm flex items-center gap-1 justify-end ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
+                <div className={`text-body-sm flex items-center gap-1 justify-end ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
                   {isPositive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
                   {isPositive ? '+' : ''}{chartData.change.toFixed(2)} ({chartData.currency})
                 </div>
               </div>
             )}
-            <Button variant="ghost" size="icon" onClick={onClose}>
+            <Button variant="ghost" size="icon" onClick={onClose} className="w-9 h-9">
               <X className="w-5 h-5" />
             </Button>
           </div>
@@ -147,15 +147,13 @@ const StockChartPopup = ({ symbol, onClose }) => {
         <div className="flex items-center gap-2 p-4 border-b border-border overflow-x-auto">
           <Calendar className="w-4 h-4 text-muted-foreground flex-shrink-0" />
           {periods.map((p) => (
-            <Button
+            <button
               key={p.value}
-              variant={period === p.value ? 'default' : 'ghost'}
-              size="sm"
               onClick={() => setPeriod(p.value)}
-              className="flex-shrink-0"
+              className={`flex-shrink-0 ${period === p.value ? 'pill-active' : 'pill-default'}`}
             >
               {p.label}
-            </Button>
+            </button>
           ))}
         </div>
 
@@ -234,7 +232,7 @@ const StockChartPopup = ({ symbol, onClose }) => {
 
         {/* Footer */}
         {chartData && (
-          <div className="flex items-center justify-between p-4 border-t border-border text-xs text-muted-foreground">
+          <div className="flex items-center justify-between p-4 border-t border-border text-caption text-muted-foreground">
             <span>Données Yahoo Finance</span>
             <span>Période: {periods.find(p => p.value === period)?.label}</span>
           </div>

@@ -117,179 +117,150 @@ const AdminDashboard = () => {
 
   return (
     <div className="min-h-screen bg-background" data-testid="admin-dashboard">
+      <div className="fixed inset-0 grid-pattern opacity-40 pointer-events-none" />
+
       {/* Header */}
-      <header className="bg-red-500 text-white">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <header className="glass border-b border-red-500/30 sticky top-0 z-50">
+        <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Shield className="w-8 h-8" />
+            <div className="w-8 h-8 bg-red-500/15 border border-red-500/30 rounded-lg flex items-center justify-center">
+              <Shield className="w-4 h-4 text-red-500" />
+            </div>
             <div>
-              <h1 className="font-heading font-bold text-xl">Administration</h1>
-              <p className="text-red-100 text-sm">Consensus AI</p>
+              <span className="text-h3">Admin<span className="text-red-500">Panel</span></span>
             </div>
           </div>
           
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={loadStats}
-              className="text-white hover:bg-red-600"
-            >
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Actualiser
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" size="sm" onClick={loadStats} className="h-9 text-muted-foreground text-body-sm">
+              <RefreshCw className="w-4 h-4 mr-2" /> Actualiser
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleLogout}
-              className="text-white hover:bg-red-600"
-              data-testid="admin-logout-btn"
-            >
-              <LogOut className="w-4 h-4 mr-2" />
-              Déconnexion
+            <Button variant="ghost" size="sm" onClick={handleLogout} className="h-9 text-red-400 text-body-sm" data-testid="admin-logout-btn">
+              <LogOut className="w-4 h-4 mr-2" /> Déconnexion
             </Button>
           </div>
         </div>
       </header>
 
-      <div className="max-w-7xl mx-auto px-6 py-8">
+      <div className="max-w-6xl mx-auto px-6 py-8 relative z-10">
         {/* Stats Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <div className="bg-card border border-border rounded-md p-6">
+          <div className="card-base p-6">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 bg-blue-500/10 rounded-md flex items-center justify-center">
+              <div className="w-10 h-10 bg-blue-500/10 border border-blue-500/20 rounded-lg flex items-center justify-center">
                 <Users className="w-5 h-5 text-blue-500" />
               </div>
-              <span className="text-sm text-muted-foreground">Utilisateurs</span>
+              <span className="text-body-sm text-muted-foreground">Utilisateurs</span>
             </div>
-            <div className="font-heading font-bold text-3xl">{stats?.total_users || 0}</div>
+            <div className="text-h1 text-foreground">{stats?.total_users || 0}</div>
           </div>
 
-          <div className="bg-card border border-border rounded-md p-6">
+          <div className="card-base p-6">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 bg-green-500/10 rounded-md flex items-center justify-center">
+              <div className="w-10 h-10 bg-green-500/10 border border-green-500/20 rounded-lg flex items-center justify-center">
                 <Search className="w-5 h-5 text-green-500" />
               </div>
-              <span className="text-sm text-muted-foreground">Recherches</span>
+              <span className="text-body-sm text-muted-foreground">Recherches</span>
             </div>
-            <div className="font-heading font-bold text-3xl">{stats?.total_searches || 0}</div>
+            <div className="text-h1 text-foreground">{stats?.total_searches || 0}</div>
           </div>
 
-          <div className="bg-card border border-border rounded-md p-6">
+          <div className="card-base p-6">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 bg-yellow-500/10 rounded-md flex items-center justify-center">
+              <div className="w-10 h-10 bg-yellow-500/10 border border-yellow-500/20 rounded-lg flex items-center justify-center">
                 <Lightbulb className="w-5 h-5 text-yellow-500" />
               </div>
-              <span className="text-sm text-muted-foreground">Suggestions</span>
+              <span className="text-body-sm text-muted-foreground">Suggestions</span>
             </div>
-            <div className="font-heading font-bold text-3xl">{stats?.total_suggestions || 0}</div>
+            <div className="text-h1 text-foreground">{stats?.total_suggestions || 0}</div>
           </div>
 
-          <div className="bg-card border border-border rounded-md p-6">
+          <div className="card-base p-6">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 bg-purple-500/10 rounded-md flex items-center justify-center">
+              <div className="w-10 h-10 bg-purple-500/10 border border-purple-500/20 rounded-lg flex items-center justify-center">
                 <Star className="w-5 h-5 text-purple-500" />
               </div>
-              <span className="text-sm text-muted-foreground">Watchlist</span>
+              <span className="text-body-sm text-muted-foreground">Watchlist</span>
             </div>
-            <div className="font-heading font-bold text-3xl">{stats?.total_watchlist_items || 0}</div>
+            <div className="text-h1 text-foreground">{stats?.total_watchlist_items || 0}</div>
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-8">
+        <div className="grid lg:grid-cols-2 gap-6">
           {/* Recent Users */}
-          <div className="bg-card border border-border rounded-md p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="font-heading font-bold text-lg flex items-center gap-2">
-                <Users className="w-5 h-5 text-blue-500" />
+          <div className="card-base p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-body font-semibold flex items-center gap-2">
+                <Users className="w-4 h-4 text-blue-500" />
                 Utilisateurs récents
               </h2>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={loadAllUsers}
-              >
+              <Button variant="outline" size="sm" className="h-8 text-body-sm" onClick={loadAllUsers}>
                 Voir tous
               </Button>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2">
               {recentUsers.map((user, index) => (
-                <div 
-                  key={index}
-                  className="flex items-center justify-between p-3 bg-muted/30 rounded-md"
-                >
+                <div key={index} className="flex items-center justify-between p-3 bg-secondary/50 rounded-lg">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
+                    <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
                       {user.picture ? (
-                        <img src={user.picture} alt="" className="w-10 h-10 rounded-full" />
+                        <img src={user.picture} alt="" className="w-8 h-8 rounded-full" />
                       ) : (
-                        <Users className="w-5 h-5 text-primary" />
+                        <Users className="w-4 h-4 text-primary" />
                       )}
                     </div>
                     <div>
-                      <div className="font-medium">{user.name}</div>
-                      <div className="text-xs text-muted-foreground">{user.email}</div>
+                      <div className="text-body font-medium">{user.name}</div>
+                      <div className="text-caption text-muted-foreground">{user.email}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">
-                      {formatDate(user.created_at)}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => deleteUser(user.user_id, user.name)}
-                      className="h-8 w-8 text-destructive hover:text-destructive"
-                    >
-                      <Trash2 className="w-4 h-4" />
+                    <span className="text-mono-sm text-muted-foreground">{formatDate(user.created_at)}</span>
+                    <Button variant="ghost" size="icon" onClick={() => deleteUser(user.user_id, user.name)} className="w-7 h-7 text-red-400">
+                      <Trash2 className="w-3 h-3" />
                     </Button>
                   </div>
                 </div>
               ))}
               {recentUsers.length === 0 && (
-                <p className="text-muted-foreground text-center py-4">Aucun utilisateur</p>
+                <p className="text-body-sm text-muted-foreground text-center py-8">Aucun utilisateur</p>
               )}
             </div>
           </div>
 
           {/* Recent Searches */}
-          <div className="bg-card border border-border rounded-md p-6">
-            <h2 className="font-heading font-bold text-lg flex items-center gap-2 mb-6">
-              <TrendingUp className="w-5 h-5 text-green-500" />
+          <div className="card-base p-6">
+            <h2 className="text-body font-semibold flex items-center gap-2 mb-4">
+              <TrendingUp className="w-4 h-4 text-green-500" />
               Recherches récentes
             </h2>
 
-            <div className="space-y-3 max-h-[400px] overflow-y-auto">
+            <div className="space-y-2 max-h-[400px] overflow-y-auto">
               {recentSearches.map((search, index) => (
-                <div 
-                  key={index}
-                  className="flex items-center justify-between p-3 bg-muted/30 rounded-md"
-                >
+                <div key={index} className="flex items-center justify-between p-3 bg-secondary/50 rounded-lg">
                   <div>
-                    <div className="font-mono font-bold">{search.ticker}</div>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span>{search.asset_type}</span>
-                      <span>•</span>
-                      <span>{search.model}</span>
+                    <div className="text-body font-semibold">{search.ticker}</div>
+                    <div className="text-mono-sm text-muted-foreground mt-0.5">
+                      {search.asset_type} • {search.model}
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className={`text-xs font-medium px-2 py-1 rounded ${
-                      search.recommendation?.includes('ACHETER') ? 'bg-green-500/10 text-green-500' :
-                      search.recommendation?.includes('VENDRE') ? 'bg-red-500/10 text-red-500' :
-                      'bg-yellow-500/10 text-yellow-500'
-                    }`}>
+                    <span className={
+                      search.recommendation?.includes('ACHETER') ? 'badge-success' :
+                      search.recommendation?.includes('VENDRE') ? 'badge-danger' :
+                      'badge-warning'
+                    }>
                       {search.recommendation?.replace('_', ' ')}
                     </span>
-                    <div className="text-xs text-muted-foreground mt-1">
+                    <div className="text-mono-sm text-muted-foreground mt-1">
                       {formatDate(search.created_at)}
                     </div>
                   </div>
                 </div>
               ))}
               {recentSearches.length === 0 && (
-                <p className="text-muted-foreground text-center py-4">Aucune recherche</p>
+                <p className="text-body-sm text-muted-foreground text-center py-8">Aucune recherche</p>
               )}
             </div>
           </div>
@@ -297,52 +268,36 @@ const AdminDashboard = () => {
 
         {/* All Users Modal */}
         {showAllUsers && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-card border border-border rounded-md p-6 max-w-2xl w-full max-h-[80vh] overflow-hidden">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-heading font-bold text-lg">
-                  Tous les utilisateurs ({allUsers.length})
-                </h2>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowAllUsers(false)}
-                >
+          <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+            <div className="card-base p-6 max-w-2xl w-full max-h-[80vh] overflow-hidden">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-h3">Tous les utilisateurs ({allUsers.length})</h2>
+                <Button variant="ghost" size="sm" className="h-8 text-body-sm" onClick={() => setShowAllUsers(false)}>
                   Fermer
                 </Button>
               </div>
 
-              <div className="space-y-3 max-h-[60vh] overflow-y-auto">
+              <div className="space-y-2 max-h-[60vh] overflow-y-auto">
                 {allUsers.map((user, index) => (
-                  <div 
-                    key={index}
-                    className="flex items-center justify-between p-3 bg-muted/30 rounded-md"
-                  >
+                  <div key={index} className="flex items-center justify-between p-3 bg-secondary/50 rounded-lg">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
+                      <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
                         {user.picture ? (
-                          <img src={user.picture} alt="" className="w-10 h-10 rounded-full" />
+                          <img src={user.picture} alt="" className="w-8 h-8 rounded-full" />
                         ) : (
-                          <Users className="w-5 h-5 text-primary" />
+                          <Users className="w-4 h-4 text-primary" />
                         )}
                       </div>
                       <div>
-                        <div className="font-medium">{user.name}</div>
-                        <div className="text-xs text-muted-foreground">{user.email}</div>
-                        <div className="text-xs text-muted-foreground font-mono">{user.user_id}</div>
+                        <div className="text-body font-medium">{user.name}</div>
+                        <div className="text-caption text-muted-foreground">{user.email}</div>
+                        <div className="text-mono-sm text-muted-foreground">{user.user_id}</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-muted-foreground">
-                        {formatDate(user.created_at)}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => deleteUser(user.user_id, user.name)}
-                        className="h-8 w-8 text-destructive hover:text-destructive"
-                      >
-                        <Trash2 className="w-4 h-4" />
+                      <span className="text-mono-sm text-muted-foreground">{formatDate(user.created_at)}</span>
+                      <Button variant="ghost" size="icon" onClick={() => deleteUser(user.user_id, user.name)} className="w-7 h-7 text-red-400">
+                        <Trash2 className="w-3 h-3" />
                       </Button>
                     </div>
                   </div>
