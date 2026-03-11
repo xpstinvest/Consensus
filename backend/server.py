@@ -555,6 +555,79 @@ async def get_stock_chart(symbol: str, period: str = "1mo"):
         logger.error(f"Stock chart error for {symbol}: {e}")
         raise HTTPException(status_code=500, detail=f"Error fetching data for {symbol}")
 
+# ============ LIVE MARKET DATA HELPER ============
+
+async def fetch_live_context(ticker: str, asset_type: str) -> str:
+    """Fetch live market data (yfinance) + web search (DuckDuckGo) for AI context"""
+    context_parts = []
+
+    # 1. yfinance data
+    try:
+        import yfinance as yf
+        t = yf.Ticker(ticker)
+        info = t.info
+        if info and info.get("regularMarketPrice"):
+            price_section = f"--- DONNÉES DE MARCHÉ EN TEMPS RÉEL ({ticker}) ---\n"
+            price_section += f"Prix actuel: {info.get('regularMarketPrice', 'N/A')} {info.get('currency', '')}\n"
+            price_section += f"Variation jour: {info.get('regularMarketChangePercent', 'N/A')}%\n"
+            price_section += f"Volume: {info.get('regularMarketVolume', 'N/A')}\n"
+            price_section += f"Capitalisation: {info.get('marketCap', 'N/A')}\n"
+            price_section += f"P/E Ratio: {info.get('trailingPE', 'N/A')}\n"
+            price_section += f"52 semaines: {info.get('fiftyTwoWeekLow', 'N/A')} - {info.get('fiftyTwoWeekHigh', 'N/A')}\n"
+            price_section += f"Moyenne 50j: {info.get('fiftyDayAverage', 'N/A')}\n"
+            price_section += f"Moyenne 200j: {info.get('twoHundredDayAverage', 'N/A')}\n"
+            if info.get("dividendYield"):
+                price_section += f"Rendement dividende: {round(info['dividendYield'] * 100, 2)}%\n"
+            if info.get("recommendationKey"):
+                price_section += f"Recommandation analystes: {info['recommendationKey']}\n"
+            if info.get("targetMeanPrice"):
+                price_section += f"Objectif de prix moyen: {info['targetMeanPrice']} {info.get('currency', '')}\n"
+            context_parts.append(price_section)
+
+        # Recent news from yfinance
+        news = t.news
+        if news:
+            news_section = "--- ACTUALITÉS RÉCENTES ---\n"
+            for n in news[:5]:
+                content = n.get("content", {})
+                title = content.get("title", "")
+                summary = content.get("summary", "")
+                pub_date = content.get("pubDate", "")
+                if title:
+                    news_section += f"• {title}"
+                    if pub_date:
+                        news_section += f" ({pub_date})"
+                    news_section += "\n"
+                    if summary:
+                        news_section += f"  {summary[:200]}\n"
+            context_parts.append(news_section)
+    except Exception as e:
+        logger.warning(f"yfinance data fetch failed for {ticker}: {e}")
+
+    # 2. Web search via DuckDuckGo
+    try:
+        from duckduckgo_search import DDGS
+        query = f"{ticker} stock analyst consensus recommendation {datetime.now().strftime('%Y')}"
+        if asset_type == "crypto":
+            query = f"{ticker} crypto price prediction analysis {datetime.now().strftime('%Y')}"
+        elif asset_type == "etf":
+            query = f"{ticker} ETF analysis recommendation {datetime.now().strftime('%Y')}"
+
+        with DDGS() as ddgs:
+            results = list(ddgs.text(query, max_results=5))
+
+        if results:
+            web_section = "--- RÉSULTATS DE RECHERCHE WEB ---\n"
+            for r in results:
+                web_section += f"• {r.get('title', '')}\n"
+                web_section += f"  {r.get('body', '')[:300]}\n"
+                web_section += f"  Source: {r.get('href', '')}\n\n"
+            context_parts.append(web_section)
+    except Exception as e:
+        logger.warning(f"Web search failed for {ticker}: {e}")
+
+    return "\n".join(context_parts) if context_parts else ""
+
 # ============ CONSENSUS ROUTES ============
 
 @consensus_router.post("/search", response_model=ConsensusResult)
@@ -588,7 +661,9 @@ async def search_consensus(
     
     provider, model_name = model_configs.get(consensus_request.model, ("openai", "gpt-5.2"))
     
-    system_prompt = """Tu es un analyste financier expert. Tu dois fournir un consensus d'investissement basé sur les informations les plus récentes disponibles. 
+    system_prompt = """Tu es un analyste financier expert. Tu dois fournir un consensus d'investissement basé sur les DONNÉES DE MARCHÉ EN TEMPS RÉEL et les RÉSULTATS DE RECHERCHE WEB qui te sont fournis.
+
+IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies ci-dessous, pas sur tes connaissances antérieures. Cite les sources et les chiffres exacts.
 
 Ton analyse doit inclure:
 1. Un consensus global (Acheter Fort / Acheter / Conserver / Vendre / Vendre Fort)
@@ -598,14 +673,17 @@ Ton analyse doit inclure:
 
 Réponds en JSON avec la structure suivante:
 {
-    "consensus": "Ton analyse détaillée du consensus de marché",
+    "consensus": "Ton analyse détaillée du consensus de marché basée sur les données en temps réel",
     "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
     "confidence": "ELEVE | MOYEN | FAIBLE",
-    "key_points": ["point 1", "point 2", "point 3", "point 4"],
+    "key_points": ["point 1 avec données chiffrées", "point 2", "point 3", "point 4"],
     "sources": ["source 1", "source 2", "source 3"]
 }
 
-Sois précis, factuel et basé sur les tendances actuelles du marché."""
+Sois précis, factuel et basé sur les données fournies."""
+
+    # Fetch live context
+    live_context = await fetch_live_context(consensus_request.ticker, consensus_request.asset_type)
 
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
@@ -619,7 +697,9 @@ Sois précis, factuel et basé sur les tendances actuelles du marché."""
 - Type d'actif: {asset_labels.get(consensus_request.asset_type, consensus_request.asset_type)}
 - Horizon d'investissement: {timeframe_labels.get(consensus_request.timeframe, consensus_request.timeframe)}
 
-Recherche les informations les plus récentes sur ce titre: prix actuel, tendances, recommandations d'analystes, actualités récentes, et indicateurs techniques. Fournis ensuite ton analyse complète."""
+{live_context}
+
+Base ton analyse sur les données de marché en temps réel et les résultats de recherche web ci-dessus. Fournis ton consensus détaillé."""
 
     try:
         user_message = UserMessage(text=user_prompt)
@@ -811,7 +891,7 @@ Fournis des titres diversifiés avec différents niveaux de risque et de potenti
 
 # ============ COMPARE MODELS ============
 
-async def _call_single_model(model_key: str, ticker: str, asset_type: str, timeframe: str) -> CompareModelResult:
+async def _call_single_model(model_key: str, ticker: str, asset_type: str, timeframe: str, live_context: str) -> CompareModelResult:
     """Call a single AI model for consensus - used for parallel comparison"""
     from emergentintegrations.llm.chat import LlmChat, UserMessage
     import json
@@ -836,11 +916,13 @@ async def _call_single_model(model_key: str, ticker: str, asset_type: str, timef
 
     provider, model_name = model_configs.get(model_key, ("openai", "gpt-5.2"))
 
-    system_prompt = """Tu es un analyste financier expert. Fournis un consensus d'investissement concis.
+    system_prompt = """Tu es un analyste financier expert. Fournis un consensus d'investissement basé sur les DONNÉES DE MARCHÉ EN TEMPS RÉEL et les RÉSULTATS DE RECHERCHE WEB fournis.
+
+IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies, pas sur tes connaissances antérieures. Cite les sources et les chiffres.
 
 Réponds en JSON:
 {
-    "consensus": "Ton analyse (3-5 phrases max)",
+    "consensus": "Ton analyse (3-5 phrases avec données chiffrées)",
     "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
     "confidence": "ELEVE | MOYEN | FAIBLE",
     "key_points": ["point 1", "point 2", "point 3"],
@@ -859,7 +941,9 @@ Réponds en JSON:
 - Type: {asset_labels.get(asset_type, asset_type)}
 - Horizon: {timeframe_labels.get(timeframe, timeframe)}
 
-Fournis ton consensus."""
+{live_context}
+
+Base ton analyse sur les données de marché en temps réel et les résultats de recherche web ci-dessus. Fournis ton consensus."""
 
         response_text = await chat.send_message(UserMessage(text=user_prompt))
 
@@ -903,8 +987,11 @@ async def compare_models(
     """Compare all 3 AI models on the same ticker in parallel"""
     models = ["gpt-5.2", "gemini-3-flash", "claude-sonnet-4.5"]
 
+    # Fetch live context once, share across all 3 models
+    live_context = await fetch_live_context(request.ticker, request.asset_type)
+
     results = await asyncio.gather(
-        *[_call_single_model(m, request.ticker, request.asset_type, request.timeframe) for m in models]
+        *[_call_single_model(m, request.ticker, request.asset_type, request.timeframe, live_context) for m in models]
     )
 
     compare_id = f"cmp_{uuid.uuid4().hex[:12]}"
@@ -1151,24 +1238,21 @@ async def refresh_watchlist_item(
     
     provider, model_name = model_configs.get(model, ("openai", "gpt-5.2"))
     
-    system_prompt = """Tu es un analyste financier expert. Tu dois fournir un consensus d'investissement basé sur les informations les plus récentes disponibles. 
+    system_prompt = """Tu es un analyste financier expert. Tu dois fournir un consensus d'investissement basé sur les DONNÉES DE MARCHÉ EN TEMPS RÉEL et les RÉSULTATS DE RECHERCHE WEB qui te sont fournis.
 
-Ton analyse doit inclure:
-1. Un consensus global (Acheter Fort / Acheter / Conserver / Vendre / Vendre Fort)
-2. Un niveau de confiance (Élevé / Moyen / Faible)
-3. Les points clés qui soutiennent cette recommandation (4-6 points)
-4. Les sources d'information principales consultées
+IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies, pas sur tes connaissances antérieures. Cite les sources et les chiffres.
 
 Réponds en JSON avec la structure suivante:
 {
-    "consensus": "Ton analyse détaillée du consensus de marché",
+    "consensus": "Ton analyse détaillée basée sur les données en temps réel",
     "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
     "confidence": "ELEVE | MOYEN | FAIBLE",
-    "key_points": ["point 1", "point 2", "point 3", "point 4"],
+    "key_points": ["point 1 avec données chiffrées", "point 2", "point 3", "point 4"],
     "sources": ["source 1", "source 2", "source 3"]
-}
+}"""
 
-Sois précis, factuel et basé sur les tendances actuelles du marché."""
+    # Fetch live context
+    live_context = await fetch_live_context(item['ticker'], item['asset_type'])
 
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
@@ -1182,7 +1266,9 @@ Sois précis, factuel et basé sur les tendances actuelles du marché."""
 - Type d'actif: {asset_labels.get(item['asset_type'], item['asset_type'])}
 - Horizon d'investissement: {timeframe_labels.get(item['timeframe'], item['timeframe'])}
 
-Recherche les informations les plus récentes sur ce titre."""
+{live_context}
+
+Base ton analyse sur les données de marché en temps réel et les résultats de recherche web ci-dessus."""
 
     try:
         user_message = UserMessage(text=user_prompt)

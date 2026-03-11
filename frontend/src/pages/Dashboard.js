@@ -10,7 +10,7 @@ import axios from 'axios';
 import {
   BarChart3, Sun, Moon, LogOut, Search, History, Loader2, TrendingUp, TrendingDown, Minus,
   Clock, Brain, ChevronRight, Trash2, ExternalLink, User, Star, RefreshCw, ListOrdered,
-  FileSearch, LineChart, Zap, Activity, GitCompare
+  FileSearch, LineChart, Zap, Activity, GitCompare, Globe
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -336,6 +336,9 @@ const Dashboard = () => {
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <Brain className="w-4 h-4" /> <span className="text-mono-sm">{result.model}</span>
                   </div>
+                  <div className="flex items-center gap-1.5 text-green-400">
+                    <Globe className="w-4 h-4" /> <span className="text-mono-sm">Données en direct</span>
+                  </div>
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <Clock className="w-4 h-4" /> <span className="text-mono-sm">{formatDate(result.created_at)}</span>
                   </div>
@@ -383,7 +386,7 @@ const Dashboard = () => {
                     </div>
                     <div>
                       <h2 className="section-title">Comparaison — {compareResults.ticker}</h2>
-                      <p className="section-subtitle">{labels[compareResults.asset_type]} • {timeLabels[compareResults.timeframe]} • 3 modèles</p>
+                      <p className="section-subtitle flex items-center gap-2">{labels[compareResults.asset_type]} • {timeLabels[compareResults.timeframe]} • 3 modèles <span className="inline-flex items-center gap-1 text-green-400"><Globe className="w-3 h-3" /> Données en direct</span></p>
                     </div>
                     <Button variant="outline" size="sm" onClick={() => setChartSymbol(compareResults.ticker)} className="ml-auto h-9" data-testid="compare-chart-btn">
                       <LineChart className="w-4 h-4 mr-2" /> Graphique
