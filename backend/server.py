@@ -9,6 +9,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, EmailStr
 from typing import List, Optional
 import uuid
+import asyncio
 from datetime import datetime, timezone, timedelta
 import jwt
 import bcrypt
@@ -138,6 +139,28 @@ class SuggestionsResponse(BaseModel):
     horizon: str
     model: str
     suggestions: List[SuggestedTicker]
+    created_at: datetime
+
+class CompareRequest(BaseModel):
+    ticker: str
+    asset_type: str
+    timeframe: str
+
+class CompareModelResult(BaseModel):
+    model: str
+    consensus: str
+    recommendation: str
+    confidence: str
+    key_points: List[str]
+    sources: List[str]
+    error: Optional[str] = None
+
+class CompareResponse(BaseModel):
+    id: str
+    ticker: str
+    asset_type: str
+    timeframe: str
+    results: List[CompareModelResult]
     created_at: datetime
 
 # ============ HELPER FUNCTIONS ============
@@ -785,6 +808,135 @@ Fournis des titres diversifiés avec différents niveaux de risque et de potenti
     except Exception as e:
         logger.error(f"Suggestions Error: {e}")
         raise HTTPException(status_code=500, detail=f"AI service error: {str(e)}")
+
+# ============ COMPARE MODELS ============
+
+async def _call_single_model(model_key: str, ticker: str, asset_type: str, timeframe: str) -> CompareModelResult:
+    """Call a single AI model for consensus - used for parallel comparison"""
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    import json
+    import re
+
+    asset_labels = {
+        "action": "Action",
+        "etf": "ETF (Exchange Traded Fund)",
+        "crypto": "Cryptomonnaie",
+        "obligation": "Obligation"
+    }
+    timeframe_labels = {
+        "court_terme": "Court terme (1-3 mois)",
+        "moyen_terme": "Moyen terme (6-12 mois)",
+        "long_terme": "Long terme (2-5 ans)"
+    }
+    model_configs = {
+        "gpt-5.2": ("openai", "gpt-5.2"),
+        "gemini-3-flash": ("gemini", "gemini-3-flash-preview"),
+        "claude-sonnet-4.5": ("anthropic", "claude-sonnet-4-5-20250929")
+    }
+
+    provider, model_name = model_configs.get(model_key, ("openai", "gpt-5.2"))
+
+    system_prompt = """Tu es un analyste financier expert. Fournis un consensus d'investissement concis.
+
+Réponds en JSON:
+{
+    "consensus": "Ton analyse (3-5 phrases max)",
+    "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
+    "confidence": "ELEVE | MOYEN | FAIBLE",
+    "key_points": ["point 1", "point 2", "point 3"],
+    "sources": ["source 1", "source 2"]
+}"""
+
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"compare_{model_key}_{uuid.uuid4().hex[:8]}",
+            system_message=system_prompt
+        ).with_model(provider, model_name)
+
+        user_prompt = f"""Analyse rapide du titre financier:
+- Ticker: {ticker}
+- Type: {asset_labels.get(asset_type, asset_type)}
+- Horizon: {timeframe_labels.get(timeframe, timeframe)}
+
+Fournis ton consensus."""
+
+        response_text = await chat.send_message(UserMessage(text=user_prompt))
+
+        json_match = re.search(r'\{[\s\S]*\}', response_text)
+        if json_match:
+            result_data = json.loads(json_match.group())
+        else:
+            result_data = {
+                "consensus": response_text[:500],
+                "recommendation": "CONSERVER",
+                "confidence": "MOYEN",
+                "key_points": ["Analyse partielle"],
+                "sources": ["Analyse IA"]
+            }
+
+        return CompareModelResult(
+            model=model_key,
+            consensus=result_data.get("consensus", ""),
+            recommendation=result_data.get("recommendation", "CONSERVER"),
+            confidence=result_data.get("confidence", "MOYEN"),
+            key_points=result_data.get("key_points", []),
+            sources=result_data.get("sources", [])
+        )
+    except Exception as e:
+        logger.error(f"Compare model {model_key} error: {e}")
+        return CompareModelResult(
+            model=model_key,
+            consensus="",
+            recommendation="CONSERVER",
+            confidence="MOYEN",
+            key_points=[],
+            sources=[],
+            error=str(e)
+        )
+
+@consensus_router.post("/compare", response_model=CompareResponse)
+async def compare_models(
+    request: CompareRequest,
+    user: dict = Depends(get_current_user)
+):
+    """Compare all 3 AI models on the same ticker in parallel"""
+    models = ["gpt-5.2", "gemini-3-flash", "claude-sonnet-4.5"]
+
+    results = await asyncio.gather(
+        *[_call_single_model(m, request.ticker, request.asset_type, request.timeframe) for m in models]
+    )
+
+    compare_id = f"cmp_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+
+    # Store each result as a search too
+    for r in results:
+        if not r.error:
+            search_doc = {
+                "id": f"search_{uuid.uuid4().hex[:12]}",
+                "user_id": user["user_id"],
+                "ticker": request.ticker,
+                "asset_type": request.asset_type,
+                "timeframe": request.timeframe,
+                "model": r.model,
+                "consensus": r.consensus,
+                "recommendation": r.recommendation,
+                "confidence": r.confidence,
+                "key_points": r.key_points,
+                "sources": r.sources,
+                "created_at": now.isoformat()
+            }
+            await db.consensus_searches.insert_one(search_doc)
+
+    return CompareResponse(
+        id=compare_id,
+        ticker=request.ticker,
+        asset_type=request.asset_type,
+        timeframe=request.timeframe,
+        results=list(results),
+        created_at=now
+    )
 
 @consensus_router.get("/history", response_model=List[SearchHistoryItem])
 async def get_search_history(

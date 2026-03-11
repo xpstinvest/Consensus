@@ -10,11 +10,17 @@ import axios from 'axios';
 import {
   BarChart3, Sun, Moon, LogOut, Search, History, Loader2, TrendingUp, TrendingDown, Minus,
   Clock, Brain, ChevronRight, Trash2, ExternalLink, User, Star, RefreshCw, ListOrdered,
-  FileSearch, LineChart, Zap, Activity
+  FileSearch, LineChart, Zap, Activity, GitCompare
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+
+const MODEL_LABELS = {
+  'gpt-5.2': 'GPT-5.2',
+  'gemini-3-flash': 'Gemini 3',
+  'claude-sonnet-4.5': 'Claude'
+};
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -35,6 +41,8 @@ const Dashboard = () => {
   const [watchlist, setWatchlist] = useState([]);
   const [refreshingId, setRefreshingId] = useState(null);
   const [chartSymbol, setChartSymbol] = useState(null);
+  const [comparing, setComparing] = useState(false);
+  const [compareResults, setCompareResults] = useState(null);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated && !location.state?.user) navigate('/login');
@@ -65,12 +73,22 @@ const Dashboard = () => {
   const handleSearch = async (e) => {
     e.preventDefault();
     if (!ticker.trim()) { toast.error('Entrez un ticker'); return; }
-    setLoading(true); setResult(null);
+    setLoading(true); setResult(null); setCompareResults(null);
     try {
       const res = await axios.post(`${API}/consensus/search`, { ticker: ticker.trim(), asset_type: assetType, timeframe, model }, { headers: getAuthHeaders(), withCredentials: true });
       setResult(res.data); loadHistory(); toast.success('Analyse générée');
     } catch (e) { toast.error(e.response?.data?.detail || 'Erreur'); }
     finally { setLoading(false); }
+  };
+
+  const handleCompare = async () => {
+    if (!ticker.trim()) { toast.error('Entrez un ticker'); return; }
+    setComparing(true); setResult(null); setCompareResults(null);
+    try {
+      const res = await axios.post(`${API}/consensus/compare`, { ticker: ticker.trim(), asset_type: assetType, timeframe }, { headers: getAuthHeaders(), withCredentials: true });
+      setCompareResults(res.data); loadHistory(); toast.success('Comparaison générée');
+    } catch (e) { toast.error(e.response?.data?.detail || 'Erreur'); }
+    finally { setComparing(false); }
   };
 
   const addToWatchlist = async () => {
@@ -241,8 +259,11 @@ const Dashboard = () => {
                 </div>
 
                 <div className="flex gap-3 pt-2">
-                  <Button type="submit" className="flex-1 h-11 bg-primary hover:bg-primary/90 glow" disabled={loading} data-testid="search-btn">
+                  <Button type="submit" className="flex-1 h-11 bg-primary hover:bg-primary/90 glow" disabled={loading || comparing} data-testid="search-btn">
                     {loading ? <><Loader2 className="w-5 h-5 animate-spin mr-2" /> Analyse...</> : <><Zap className="w-5 h-5 mr-2" /> Analyser</>}
+                  </Button>
+                  <Button type="button" variant="outline" className="h-11 px-4" onClick={handleCompare} disabled={!ticker.trim() || loading || comparing} data-testid="compare-btn">
+                    {comparing ? <Loader2 className="w-5 h-5 animate-spin" /> : <><GitCompare className="w-5 h-5 mr-2" /> Comparer 3 IA</>}
                   </Button>
                   <Button type="button" variant="outline" className="h-11 w-11 p-0" onClick={addToWatchlist} disabled={!ticker.trim()} data-testid="add-watchlist-btn">
                     <Star className="w-5 h-5 text-yellow-400" />
@@ -349,6 +370,82 @@ const Dashboard = () => {
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Compare Results */}
+            {compareResults && (
+              <div className="space-y-6" data-testid="compare-results">
+                <div className="card-base p-6">
+                  <div className="section-header">
+                    <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-blue-500/10 border border-blue-500/20">
+                      <GitCompare className="w-5 h-5 text-blue-400" />
+                    </div>
+                    <div>
+                      <h2 className="section-title">Comparaison — {compareResults.ticker}</h2>
+                      <p className="section-subtitle">{labels[compareResults.asset_type]} • {timeLabels[compareResults.timeframe]} • 3 modèles</p>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => setChartSymbol(compareResults.ticker)} className="ml-auto h-9" data-testid="compare-chart-btn">
+                      <LineChart className="w-4 h-4 mr-2" /> Graphique
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-3 gap-4">
+                  {compareResults.results.map((r, i) => (
+                    <div key={i} className="card-base p-5 space-y-4" data-testid={`compare-card-${r.model}`}>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Brain className="w-4 h-4 text-primary" />
+                          <span className="text-body font-semibold">{MODEL_LABELS[r.model] || r.model}</span>
+                        </div>
+                        <span className={getBadgeClass(r.recommendation)}>
+                          {getIcon(r.recommendation)} {r.recommendation?.replace('_', ' ')}
+                        </span>
+                      </div>
+
+                      {r.error ? (
+                        <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3">
+                          <p className="text-body-sm text-red-400">Erreur: {r.error}</p>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-2 text-body-sm">
+                            <Activity className="w-4 h-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">Confiance:</span>
+                            <span className={`font-semibold ${getConfColor(r.confidence)}`}>{r.confidence}</span>
+                          </div>
+
+                          <div className="bg-secondary/50 rounded-lg p-3">
+                            <p className="text-body-sm text-muted-foreground whitespace-pre-wrap">{r.consensus}</p>
+                          </div>
+
+                          {r.key_points?.length > 0 && (
+                            <div>
+                              <h4 className="text-caption text-muted-foreground mb-2">Points Clés</h4>
+                              <ul className="space-y-1">
+                                {r.key_points.map((p, j) => (
+                                  <li key={j} className="flex items-start gap-2">
+                                    <ChevronRight className="w-3 h-3 text-primary mt-0.5 flex-shrink-0" />
+                                    <span className="text-body-sm text-muted-foreground">{p}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          {r.sources?.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {r.sources.map((s, j) => (
+                                <span key={j} className="text-mono-sm text-muted-foreground bg-secondary/50 px-2 py-0.5 rounded">{s}</span>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
