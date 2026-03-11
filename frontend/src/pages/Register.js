@@ -16,7 +16,8 @@ import {
   Loader2,
   Sun,
   Moon,
-  ArrowLeft
+  ArrowLeft,
+  Zap
 } from 'lucide-react';
 
 const Register = () => {
@@ -43,7 +44,6 @@ const Register = () => {
     try {
       const userData = await register(email, password, name);
       toast.success('Compte créé avec succès !');
-      // Pass user data to dashboard to avoid auth check race condition
       navigate('/dashboard', { state: { user: userData }, replace: true });
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Erreur lors de la création du compte');
@@ -54,23 +54,27 @@ const Register = () => {
 
   return (
     <div className="min-h-screen bg-background flex" data-testid="register-page">
+      {/* Background pattern */}
+      <div className="fixed inset-0 grid-pattern opacity-30 pointer-events-none" />
+      
       {/* Left Panel - Form */}
-      <div className="flex-1 flex flex-col justify-center px-8 py-12 lg:px-16">
+      <div className="flex-1 flex flex-col justify-center px-8 py-12 lg:px-16 relative z-10">
         <div className="max-w-md w-full mx-auto">
           {/* Header */}
           <div className="flex items-center justify-between mb-12">
             <Link 
               to="/"
-              className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+              className="flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors"
               data-testid="back-to-home"
             >
               <ArrowLeft className="w-4 h-4" />
-              Retour
+              <span className="font-mono text-sm">Retour</span>
             </Link>
             <Button
               variant="ghost"
               size="icon"
               onClick={toggleTheme}
+              className="text-muted-foreground hover:text-foreground"
               data-testid="theme-toggle"
             >
               {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
@@ -79,10 +83,12 @@ const Register = () => {
 
           {/* Logo */}
           <div className="flex items-center gap-3 mb-8">
-            <div className="w-12 h-12 bg-primary rounded-md flex items-center justify-center">
-              <BarChart3 className="w-7 h-7 text-primary-foreground" />
+            <div className="w-12 h-12 bg-primary/20 border border-primary/30 rounded-lg flex items-center justify-center glow-primary">
+              <BarChart3 className="w-6 h-6 text-primary" />
             </div>
-            <span className="font-heading font-bold text-2xl">Consensus AI</span>
+            <span className="font-heading font-bold text-2xl">
+              Consensus<span className="text-primary">AI</span>
+            </span>
           </div>
 
           <h1 className="font-heading font-bold text-3xl mb-2">Créer un compte</h1>
@@ -93,7 +99,7 @@ const Register = () => {
           {/* Google Login */}
           <Button
             variant="outline"
-            className="w-full h-12 mb-6"
+            className="w-full h-12 mb-6 border-border/50 hover:border-primary/50 hover:bg-primary/5"
             onClick={loginWithGoogle}
             data-testid="google-register-btn"
           >
@@ -108,17 +114,17 @@ const Register = () => {
 
           <div className="relative mb-6">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-border"></div>
+              <div className="w-full border-t border-border/50"></div>
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="bg-background px-4 text-muted-foreground">ou</span>
+              <span className="bg-background px-4 text-muted-foreground font-mono text-xs">OU</span>
             </div>
           </div>
 
           {/* Registration Form */}
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-2">
-              <Label htmlFor="name">Nom complet</Label>
+              <Label htmlFor="name" className="text-sm font-medium">Nom complet</Label>
               <div className="relative">
                 <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                 <Input
@@ -127,7 +133,7 @@ const Register = () => {
                   placeholder="Jean Dupont"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="h-12 pl-11"
+                  className="h-12 pl-11 bg-card/50 border-border/50 focus:border-primary/50"
                   required
                   data-testid="name-input"
                 />
@@ -135,7 +141,7 @@ const Register = () => {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email" className="text-sm font-medium">Email</Label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                 <Input
@@ -144,7 +150,7 @@ const Register = () => {
                   placeholder="votre@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="h-12 pl-11"
+                  className="h-12 pl-11 bg-card/50 border-border/50 focus:border-primary/50"
                   required
                   data-testid="email-input"
                 />
@@ -152,7 +158,7 @@ const Register = () => {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="password">Mot de passe</Label>
+              <Label htmlFor="password" className="text-sm font-medium">Mot de passe</Label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                 <Input
@@ -161,7 +167,7 @@ const Register = () => {
                   placeholder="Minimum 6 caractères"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-12 pl-11 pr-11"
+                  className="h-12 pl-11 pr-11 bg-card/50 border-border/50 focus:border-primary/50"
                   required
                   minLength={6}
                   data-testid="password-input"
@@ -178,14 +184,17 @@ const Register = () => {
 
             <Button
               type="submit"
-              className="w-full h-12 btn-scale"
+              className="w-full h-12 btn-scale bg-primary hover:bg-primary/90 glow-primary"
               disabled={loading}
               data-testid="submit-register-btn"
             >
               {loading ? (
                 <Loader2 className="w-5 h-5 animate-spin" />
               ) : (
-                'Créer mon compte'
+                <>
+                  <Zap className="w-5 h-5 mr-2" />
+                  Créer mon compte
+                </>
               )}
             </Button>
           </form>
@@ -204,13 +213,16 @@ const Register = () => {
       </div>
 
       {/* Right Panel - Visual */}
-      <div className="hidden lg:flex flex-1 bg-primary/5 items-center justify-center p-12">
-        <div className="max-w-lg text-center">
-          <div className="w-32 h-32 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-8">
-            <BarChart3 className="w-16 h-16 text-primary" />
+      <div className="hidden lg:flex flex-1 bg-card/30 border-l border-border/40 items-center justify-center p-12 relative">
+        {/* Background glow */}
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-primary/10 rounded-full blur-3xl" />
+        
+        <div className="max-w-lg text-center relative">
+          <div className="w-24 h-24 bg-primary/10 border border-primary/20 rounded-2xl flex items-center justify-center mx-auto mb-8 glow-primary">
+            <BarChart3 className="w-12 h-12 text-primary" />
           </div>
           <h2 className="font-heading font-bold text-2xl mb-4">
-            Commencez gratuitement
+            Commencez <span className="text-primary">gratuitement</span>
           </h2>
           <p className="text-muted-foreground">
             Créez votre compte en quelques secondes et accédez immédiatement 

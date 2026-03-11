@@ -101,9 +101,9 @@ const StockChartPopup = ({ symbol, onClose }) => {
   const isPositive = chartData?.change_percent >= 0;
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4" onClick={onClose}>
       <div 
-        className="bg-card border border-border rounded-lg w-full max-w-3xl max-h-[90vh] overflow-hidden"
+        className="bg-card border border-border/50 rounded-xl w-full max-w-3xl max-h-[90vh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         data-testid="stock-chart-popup"
       >

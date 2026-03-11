@@ -20,7 +20,8 @@ import {
   User,
   ListOrdered,
   FileSearch,
-  LineChart
+  LineChart,
+  Zap
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -31,13 +32,11 @@ const Suggestions = () => {
   const { user, logout, token, isAuthenticated, loading: authLoading } = useAuth();
   const { theme, toggleTheme } = useTheme();
 
-  // Form state
   const [assetType, setAssetType] = useState('action');
   const [regulation, setRegulation] = useState('tout');
   const [horizon, setHorizon] = useState('1_an');
   const [model, setModel] = useState('gpt-5.2');
   
-  // Results state
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState(null);
   const [chartSymbol, setChartSymbol] = useState(null);
@@ -113,13 +112,13 @@ const Suggestions = () => {
 
   const getRecommendationColor = (rec) => {
     const colors = {
-      'ACHETER_FORT': 'text-green-500 bg-green-500/10',
-      'ACHETER': 'text-green-400 bg-green-400/10',
-      'CONSERVER': 'text-yellow-500 bg-yellow-500/10',
-      'VENDRE': 'text-red-400 bg-red-400/10',
-      'VENDRE_FORT': 'text-red-500 bg-red-500/10'
+      'ACHETER_FORT': 'text-green-400 bg-green-400/10 border-green-400/30',
+      'ACHETER': 'text-green-400 bg-green-400/10 border-green-400/30',
+      'CONSERVER': 'text-yellow-400 bg-yellow-400/10 border-yellow-400/30',
+      'VENDRE': 'text-red-400 bg-red-400/10 border-red-400/30',
+      'VENDRE_FORT': 'text-red-400 bg-red-400/10 border-red-400/30'
     };
-    return colors[rec] || 'text-muted-foreground bg-muted';
+    return colors[rec] || 'text-muted-foreground bg-muted border-border';
   };
 
   const getRecommendationIcon = (rec) => {
@@ -130,22 +129,22 @@ const Suggestions = () => {
 
   const getConfidenceColor = (conf) => {
     const colors = {
-      'ELEVE': 'text-green-500',
-      'MOYEN': 'text-yellow-500',
-      'FAIBLE': 'text-red-500'
+      'ELEVE': 'text-green-400',
+      'MOYEN': 'text-yellow-400',
+      'FAIBLE': 'text-red-400'
     };
     return colors[conf] || 'text-muted-foreground';
   };
 
-  // Pill button component
+  // Pill button component with tech style
   const PillButton = ({ selected, onClick, children }) => (
     <button
       type="button"
       onClick={onClick}
-      className={`px-5 py-2.5 rounded-full border transition-all duration-200 text-sm font-medium ${
+      className={`px-5 py-2.5 rounded-lg border transition-all duration-200 text-sm font-mono tracking-wide ${
         selected
-          ? 'bg-primary text-primary-foreground border-primary'
-          : 'bg-card border-border hover:border-primary/50 text-foreground'
+          ? 'bg-primary/20 text-primary border-primary/50 glow-primary'
+          : 'bg-card/30 border-border/50 text-muted-foreground hover:border-primary/30 hover:text-foreground'
       }`}
     >
       {children}
@@ -162,84 +161,91 @@ const Suggestions = () => {
 
   return (
     <div className="min-h-screen bg-background" data-testid="suggestions-page">
+      {/* Background pattern */}
+      <div className="fixed inset-0 grid-pattern opacity-30 pointer-events-none" />
+      
       {/* Header */}
       <header className="glass border-b border-border/40 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-primary rounded-md flex items-center justify-center">
-              <BarChart3 className="w-6 h-6 text-primary-foreground" />
+            <div className="w-9 h-9 bg-primary/20 border border-primary/30 rounded-lg flex items-center justify-center">
+              <BarChart3 className="w-5 h-5 text-primary" />
             </div>
-            <span className="font-heading font-bold text-xl">Consensus AI</span>
+            <span className="font-heading font-bold text-lg">
+              Consensus<span className="text-primary">AI</span>
+            </span>
           </div>
 
-          <nav className="flex items-center gap-2">
+          <nav className="flex items-center gap-1">
             <Link to="/dashboard">
-              <Button variant="ghost" size="sm" className="gap-2">
+              <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-foreground">
                 <FileSearch className="w-4 h-4" />
-                Recherche titre
+                <span className="hidden sm:inline">Recherche titre</span>
               </Button>
             </Link>
-            <Button variant="secondary" size="sm" className="gap-2">
+            <Button variant="secondary" size="sm" className="gap-2 bg-primary/10 border border-primary/20 text-primary">
               <ListOrdered className="w-4 h-4" />
-              Liste de titres
+              <span className="hidden sm:inline">Liste de titres</span>
             </Button>
           </nav>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <Button
               variant="ghost"
               size="icon"
               onClick={toggleTheme}
+              className="text-muted-foreground hover:text-foreground"
               data-testid="theme-toggle"
             >
-              {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </Button>
 
-            <div className="flex items-center gap-3 pl-4 border-l border-border">
-              <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
+            <div className="flex items-center gap-2 pl-3 border-l border-border/40">
+              <div className="w-8 h-8 bg-primary/10 border border-primary/20 rounded-full flex items-center justify-center">
                 {user?.picture ? (
                   <img src={user.picture} alt="" className="w-8 h-8 rounded-full" />
                 ) : (
                   <User className="w-4 h-4 text-primary" />
                 )}
               </div>
-              <span className="text-sm font-medium hidden sm:block">{user?.name}</span>
+              <span className="text-sm font-medium hidden md:block">{user?.name}</span>
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={handleLogout}
+                className="text-muted-foreground hover:text-foreground"
                 data-testid="logout-btn"
               >
-                <LogOut className="w-5 h-5" />
+                <LogOut className="w-4 h-4" />
               </Button>
             </div>
           </div>
         </div>
       </header>
 
-      <div className="max-w-4xl mx-auto px-6 py-8">
-        {/* Search Form - Design from image */}
-        <div className="bg-card border border-border rounded-lg p-8 mb-8">
+      <div className="max-w-4xl mx-auto px-6 py-8 relative z-10">
+        {/* Search Form */}
+        <div className="bg-card/50 border border-border/50 rounded-xl p-8 mb-8">
           {/* Titres */}
           <div className="mb-8">
-            <label className="block text-sm font-medium text-muted-foreground mb-4">Titres :</label>
+            <label className="block text-xs font-mono uppercase tracking-wider text-muted-foreground mb-4">Titres</label>
             <div className="flex flex-wrap gap-3">
               <PillButton selected={assetType === 'action'} onClick={() => setAssetType('action')}>
-                Actions
+                ACTIONS
               </PillButton>
               <PillButton selected={assetType === 'etf'} onClick={() => setAssetType('etf')}>
                 ETFs
               </PillButton>
             </div>
-            <div className="border-b border-border mt-6"></div>
+            <div className="border-b border-border/30 mt-6"></div>
           </div>
 
           {/* Régulation */}
           <div className="mb-8">
-            <label className="block text-sm font-medium text-muted-foreground mb-4">Régulation :</label>
+            <label className="block text-xs font-mono uppercase tracking-wider text-muted-foreground mb-4">Régulation</label>
             <div className="flex flex-wrap gap-3">
               <PillButton selected={regulation === 'tout'} onClick={() => setRegulation('tout')}>
-                Tout
+                TOUT
               </PillButton>
               <PillButton selected={regulation === 'us'} onClick={() => setRegulation('us')}>
                 US
@@ -248,47 +254,47 @@ const Suggestions = () => {
                 EU
               </PillButton>
             </div>
-            <div className="border-b border-border mt-6"></div>
+            <div className="border-b border-border/30 mt-6"></div>
           </div>
 
           {/* Horizon */}
           <div className="mb-8">
-            <label className="block text-sm font-medium text-muted-foreground mb-4">Horizon :</label>
+            <label className="block text-xs font-mono uppercase tracking-wider text-muted-foreground mb-4">Horizon</label>
             <div className="flex flex-wrap gap-3">
               <PillButton selected={horizon === '1_mois'} onClick={() => setHorizon('1_mois')}>
-                1 mois
+                1 MOIS
               </PillButton>
               <PillButton selected={horizon === '3_mois'} onClick={() => setHorizon('3_mois')}>
-                3 mois
+                3 MOIS
               </PillButton>
               <PillButton selected={horizon === '6_mois'} onClick={() => setHorizon('6_mois')}>
-                6 mois
+                6 MOIS
               </PillButton>
               <PillButton selected={horizon === '1_an'} onClick={() => setHorizon('1_an')}>
-                1 an
+                1 AN
               </PillButton>
               <PillButton selected={horizon === '5_ans'} onClick={() => setHorizon('5_ans')}>
-                5 ans
+                5 ANS
               </PillButton>
               <PillButton selected={horizon === '10_ans'} onClick={() => setHorizon('10_ans')}>
-                10 ans
+                10 ANS
               </PillButton>
             </div>
-            <div className="border-b border-border mt-6"></div>
+            <div className="border-b border-border/30 mt-6"></div>
           </div>
 
           {/* Moteur IA */}
           <div className="mb-10">
-            <label className="block text-sm font-medium text-muted-foreground mb-4">Moteur IA :</label>
+            <label className="block text-xs font-mono uppercase tracking-wider text-muted-foreground mb-4">Moteur IA</label>
             <div className="flex flex-wrap gap-3">
               <PillButton selected={model === 'gpt-5.2'} onClick={() => setModel('gpt-5.2')}>
                 GPT-5.2
               </PillButton>
               <PillButton selected={model === 'gemini-3-flash'} onClick={() => setModel('gemini-3-flash')}>
-                Gemini 3 Flash
+                GEMINI 3
               </PillButton>
               <PillButton selected={model === 'claude-sonnet-4.5'} onClick={() => setModel('claude-sonnet-4.5')}>
-                Claude Sonnet
+                CLAUDE
               </PillButton>
             </div>
           </div>
@@ -298,16 +304,19 @@ const Suggestions = () => {
             <Button
               onClick={handleSearch}
               disabled={loading}
-              className="px-12 py-6 text-lg rounded-full"
+              className="px-12 py-6 text-base rounded-xl bg-primary hover:bg-primary/90 glow-primary btn-scale"
               data-testid="search-suggestions-btn"
             >
               {loading ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                  Recherche en cours...
+                  Génération...
                 </>
               ) : (
-                'Rechercher'
+                <>
+                  <Zap className="w-5 h-5 mr-2" />
+                  Générer 10 Titres
+                </>
               )}
             </Button>
           </div>
@@ -315,22 +324,22 @@ const Suggestions = () => {
 
         {/* Results */}
         {suggestions && (
-          <div className="bg-card border border-border rounded-lg p-6" data-testid="suggestions-results">
+          <div className="bg-card/50 border border-border/50 rounded-xl p-6" data-testid="suggestions-results">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-primary/10 rounded-md flex items-center justify-center">
+                <div className="w-10 h-10 bg-primary/10 border border-primary/20 rounded-lg flex items-center justify-center">
                   <ListOrdered className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <h2 className="font-heading font-bold text-lg">
+                  <h2 className="font-heading font-semibold text-lg">
                     {suggestions.suggestions.length} titres recommandés
                   </h2>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-xs text-muted-foreground font-mono uppercase tracking-wider">
                     {assetType === 'action' ? 'Actions' : 'ETFs'} • {regulation.toUpperCase()} • {horizon.replace('_', ' ')}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono px-3 py-1 bg-muted/30 rounded-lg border border-border/30">
                 <Brain className="w-4 h-4" />
                 {suggestions.model}
               </div>
@@ -340,30 +349,31 @@ const Suggestions = () => {
               {suggestions.suggestions.map((item, index) => (
                 <div 
                   key={index}
-                  className="flex items-center justify-between p-4 bg-muted/30 rounded-lg hover:bg-muted/50 transition-colors"
+                  className="flex items-center justify-between p-4 bg-background/30 border border-border/30 rounded-xl hover:border-primary/30 transition-colors stagger-item"
                   data-testid={`suggestion-item-${index}`}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-3 flex-wrap">
-                      <span className="font-mono text-sm text-muted-foreground w-6">#{index + 1}</span>
+                      <span className="font-mono text-xs text-muted-foreground w-6">#{index + 1}</span>
                       <span className="font-heading font-bold text-lg">{item.ticker}</span>
-                      <span className="text-sm text-muted-foreground">{item.name}</span>
+                      <span className="text-sm text-muted-foreground truncate">{item.name}</span>
                     </div>
                     <div className="flex items-center gap-3 mt-2 ml-9">
-                      <span className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full ${getRecommendationColor(item.recommendation)}`}>
+                      <span className={`inline-flex items-center gap-1 text-xs font-mono px-2.5 py-1 rounded-lg border ${getRecommendationColor(item.recommendation)}`}>
                         {getRecommendationIcon(item.recommendation)}
                         {item.recommendation?.replace('_', ' ')}
                       </span>
-                      <span className={`text-xs font-medium ${getConfidenceColor(item.confidence)}`}>
-                        Confiance: {item.confidence}
+                      <span className={`text-xs font-mono ${getConfidenceColor(item.confidence)}`}>
+                        {item.confidence}
                       </span>
                     </div>
                     <p className="text-sm text-muted-foreground mt-2 ml-9">{item.reason}</p>
                   </div>
-                  <div className="flex items-center gap-2 ml-4">
+                  <div className="flex items-center gap-1 ml-4">
                     <Button
                       variant="ghost"
                       size="icon"
+                      className="h-9 w-9 hover:bg-primary/10"
                       onClick={() => setChartSymbol(item.ticker)}
                       title="Voir le graphique"
                     >
@@ -372,6 +382,7 @@ const Suggestions = () => {
                     <Button
                       variant="ghost"
                       size="sm"
+                      className="hover:bg-primary/10"
                       onClick={() => navigate(`/dashboard?ticker=${item.ticker}`)}
                     >
                       <Search className="w-4 h-4 mr-1" />
@@ -380,9 +391,10 @@ const Suggestions = () => {
                     <Button
                       variant="ghost"
                       size="icon"
+                      className="h-9 w-9 hover:bg-yellow-400/10"
                       onClick={() => addToWatchlist(item.ticker)}
                     >
-                      <Star className="w-4 h-4" />
+                      <Star className="w-4 h-4 text-yellow-400" />
                     </Button>
                   </div>
                 </div>
