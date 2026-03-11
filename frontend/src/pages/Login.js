@@ -2,22 +2,10 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { toast } from 'sonner';
-import { 
-  BarChart3, 
-  Mail, 
-  Lock, 
-  Eye, 
-  EyeOff, 
-  Loader2,
-  Sun,
-  Moon,
-  ArrowLeft,
-  Zap
-} from 'lucide-react';
+import { BarChart3, Mail, Lock, Eye, EyeOff, Loader2, Sun, Moon, ArrowLeft, Zap } from 'lucide-react';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -32,10 +20,9 @@ const Login = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    
     try {
       const userData = await login(email, password);
-      toast.success('Connexion réussie !');
+      toast.success('Connexion réussie');
       navigate('/dashboard', { state: { user: userData }, replace: true });
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Erreur de connexion');
@@ -46,55 +33,35 @@ const Login = () => {
 
   return (
     <div className="min-h-screen bg-background flex" data-testid="login-page">
-      {/* Background pattern */}
-      <div className="fixed inset-0 grid-pattern opacity-30 pointer-events-none" />
+      <div className="fixed inset-0 grid-pattern opacity-40 pointer-events-none" />
       
-      {/* Left Panel - Form */}
-      <div className="flex-1 flex flex-col justify-center px-8 py-12 lg:px-16 relative z-10">
-        <div className="max-w-md w-full mx-auto">
+      {/* Form Panel */}
+      <div className="flex-1 flex flex-col justify-center px-6 lg:px-16 relative z-10">
+        <div className="max-w-sm w-full mx-auto">
           {/* Header */}
           <div className="flex items-center justify-between mb-12">
-            <Link 
-              to="/"
-              className="flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors"
-              data-testid="back-to-home"
-            >
+            <Link to="/" className="flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors">
               <ArrowLeft className="w-4 h-4" />
-              <span className="font-mono text-sm">Retour</span>
+              <span className="text-body-sm">Retour</span>
             </Link>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggleTheme}
-              className="text-muted-foreground hover:text-foreground"
-              data-testid="theme-toggle"
-            >
+            <Button variant="ghost" size="icon" onClick={toggleTheme} className="text-muted-foreground">
               {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </Button>
           </div>
 
           {/* Logo */}
           <div className="flex items-center gap-3 mb-8">
-            <div className="w-12 h-12 bg-primary/20 border border-primary/30 rounded-lg flex items-center justify-center glow-primary">
-              <BarChart3 className="w-6 h-6 text-primary" />
+            <div className="w-10 h-10 bg-primary/15 border border-primary/30 rounded-lg flex items-center justify-center glow">
+              <BarChart3 className="w-5 h-5 text-primary" />
             </div>
-            <span className="font-heading font-bold text-2xl">
-              Consensus<span className="text-primary">AI</span>
-            </span>
+            <span className="text-h2">Consensus<span className="text-primary">AI</span></span>
           </div>
 
-          <h1 className="font-heading font-bold text-3xl mb-2">Connexion</h1>
-          <p className="text-muted-foreground mb-8">
-            Connectez-vous pour accéder à vos analyses
-          </p>
+          <h1 className="text-h1 mb-2">Connexion</h1>
+          <p className="text-body text-muted-foreground mb-8">Accédez à vos analyses</p>
 
-          {/* Google Login */}
-          <Button
-            variant="outline"
-            className="w-full h-12 mb-6 border-border/50 hover:border-primary/50 hover:bg-primary/5"
-            onClick={loginWithGoogle}
-            data-testid="google-login-btn"
-          >
+          {/* Google */}
+          <Button variant="outline" className="w-full h-11 mb-6" onClick={loginWithGoogle}>
             <svg className="w-5 h-5 mr-3" viewBox="0 0 24 24">
               <path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
               <path fill="currentColor" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
@@ -106,101 +73,71 @@ const Login = () => {
 
           <div className="relative mb-6">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-border/50"></div>
+              <div className="w-full border-t border-border"></div>
             </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="bg-background px-4 text-muted-foreground font-mono text-xs">OU</span>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-4 text-label text-muted-foreground">OU</span>
             </div>
           </div>
 
-          {/* Email/Password Form */}
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-sm font-medium">Email</Label>
+          {/* Form */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="text-label text-muted-foreground block mb-2">EMAIL</label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
-                  id="email"
                   type="email"
                   placeholder="votre@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="h-12 pl-11 bg-card/50 border-border/50 focus:border-primary/50"
+                  className="h-11 pl-11"
                   required
                   data-testid="email-input"
                 />
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="password" className="text-sm font-medium">Mot de passe</Label>
+            <div>
+              <label className="text-label text-muted-foreground block mb-2">MOT DE PASSE</label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
-                  id="password"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-12 pl-11 pr-11 bg-card/50 border-border/50 focus:border-primary/50"
+                  className="h-11 pl-11 pr-11"
                   required
                   data-testid="password-input"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            <Button
-              type="submit"
-              className="w-full h-12 btn-scale bg-primary hover:bg-primary/90 glow-primary"
-              disabled={loading}
-              data-testid="submit-login-btn"
-            >
-              {loading ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <>
-                  <Zap className="w-5 h-5 mr-2" />
-                  Se connecter
-                </>
-              )}
+            <Button type="submit" className="w-full h-11 bg-primary hover:bg-primary/90 glow mt-6" disabled={loading} data-testid="submit-login-btn">
+              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <><Zap className="w-5 h-5 mr-2" /> Se connecter</>}
             </Button>
           </form>
 
-          <p className="text-center text-sm text-muted-foreground mt-8">
-            Pas encore de compte ?{' '}
-            <Link 
-              to="/register" 
-              className="text-primary hover:underline font-medium"
-              data-testid="register-link"
-            >
-              Créer un compte
-            </Link>
+          <p className="text-center text-body-sm text-muted-foreground mt-8">
+            Pas de compte ? <Link to="/register" className="text-primary hover:underline">Créer un compte</Link>
           </p>
         </div>
       </div>
 
-      {/* Right Panel - Visual */}
-      <div className="hidden lg:flex flex-1 bg-card/30 border-l border-border/40 items-center justify-center p-12 relative">
-        {/* Background glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-primary/10 rounded-full blur-3xl" />
-        
-        <div className="max-w-lg text-center relative">
-          <div className="w-24 h-24 bg-primary/10 border border-primary/20 rounded-2xl flex items-center justify-center mx-auto mb-8 glow-primary">
-            <BarChart3 className="w-12 h-12 text-primary" />
+      {/* Visual Panel */}
+      <div className="hidden lg:flex flex-1 bg-card border-l border-border items-center justify-center p-12 relative">
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-primary/10 rounded-full blur-3xl" />
+        <div className="text-center relative">
+          <div className="w-20 h-20 bg-primary/15 border border-primary/30 rounded-xl flex items-center justify-center mx-auto mb-8 glow">
+            <BarChart3 className="w-10 h-10 text-primary" />
           </div>
-          <h2 className="font-heading font-bold text-2xl mb-4">
-            Analyse intelligente <span className="text-primary">du marché</span>
-          </h2>
-          <p className="text-muted-foreground">
-            Accédez aux consensus financiers générés par l'IA en temps réel 
-            pour prendre des décisions d'investissement éclairées.
+          <h2 className="text-h2 mb-4">Analyse intelligente</h2>
+          <p className="text-body text-muted-foreground max-w-xs">
+            Accédez aux consensus financiers générés par l'IA en temps réel.
           </p>
         </div>
       </div>
