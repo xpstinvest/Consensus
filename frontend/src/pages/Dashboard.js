@@ -163,6 +163,119 @@ const Dashboard = () => {
 
   if (authLoading) return <div className="min-h-screen bg-background flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
 
+  const TechnicalPanel = ({ tech }) => {
+    const priceVsSma = (sma, label) => {
+      if (!sma || !tech.current_price) return null;
+      const pct = ((tech.current_price - sma) / sma * 100).toFixed(1);
+      const above = tech.current_price > sma;
+      return (
+        <div className="flex items-center justify-between">
+          <span className="text-body-sm text-muted-foreground">{label}</span>
+          <div className="flex items-center gap-2">
+            <span className="text-mono-sm">{sma}</span>
+            <span className={`text-mono-sm ${above ? 'text-green-400' : 'text-red-400'}`}>({above ? '+' : ''}{pct}%)</span>
+          </div>
+        </div>
+      );
+    };
+
+    const getRsiStatus = (rsi) => {
+      if (rsi > 70) return { label: 'SURACHAT', color: 'text-red-400 bg-red-400/10 border-red-400/30' };
+      if (rsi < 30) return { label: 'SURVENTE', color: 'text-green-400 bg-green-400/10 border-green-400/30' };
+      return { label: 'NEUTRE', color: 'text-yellow-400 bg-yellow-400/10 border-yellow-400/30' };
+    };
+
+    const rsiStatus = tech.rsi_14 ? getRsiStatus(tech.rsi_14) : null;
+    const macdBullish = tech.macd_histogram > 0;
+    const volRatio = tech.volume_avg_20 ? (tech.volume_current / tech.volume_avg_20).toFixed(1) : null;
+
+    return (
+      <div className="bg-secondary/30 rounded-lg p-5 space-y-4" data-testid="technical-panel">
+        <h4 className="text-body font-semibold flex items-center gap-2">
+          <Activity className="w-4 h-4 text-primary" /> Analyse Technique
+        </h4>
+        <div className="grid md:grid-cols-3 gap-4">
+          <div className="space-y-2">
+            <span className="text-label text-muted-foreground block">MOYENNES MOBILES</span>
+            {priceVsSma(tech.sma_20, 'SMA 20')}
+            {priceVsSma(tech.sma_50, 'SMA 50')}
+            {priceVsSma(tech.sma_200, 'SMA 200')}
+            {priceVsSma(tech.ema_12, 'EMA 12')}
+            {priceVsSma(tech.ema_26, 'EMA 26')}
+          </div>
+          <div className="space-y-3">
+            <span className="text-label text-muted-foreground block">OSCILLATEURS</span>
+            {tech.rsi_14 != null && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-body-sm text-muted-foreground">RSI (14)</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-mono-sm font-semibold">{tech.rsi_14}</span>
+                    {rsiStatus && <span className={`text-[10px] px-1.5 py-0.5 rounded border ${rsiStatus.color}`}>{rsiStatus.label}</span>}
+                  </div>
+                </div>
+                <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
+                  <div className="h-full rounded-full" style={{ width: `${tech.rsi_14}%`, background: tech.rsi_14 > 70 ? '#f87171' : tech.rsi_14 < 30 ? '#4ade80' : '#facc15' }} />
+                </div>
+              </div>
+            )}
+            {tech.macd != null && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-body-sm text-muted-foreground">MACD</span>
+                  <span className={`text-mono-sm ${macdBullish ? 'text-green-400' : 'text-red-400'}`}>{tech.macd > 0 ? '+' : ''}{tech.macd}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-body-sm text-muted-foreground">Signal</span>
+                  <span className="text-mono-sm">{tech.macd_signal}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-body-sm text-muted-foreground">Histogramme</span>
+                  <span className={`text-mono-sm font-semibold ${macdBullish ? 'text-green-400' : 'text-red-400'}`}>{macdBullish ? 'HAUSSIER' : 'BAISSIER'} ({tech.macd_histogram > 0 ? '+' : ''}{tech.macd_histogram})</span>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="space-y-2">
+            <span className="text-label text-muted-foreground block">NIVEAUX & VOLUME</span>
+            {tech.bollinger_upper && (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-body-sm text-muted-foreground">Bollinger Haut</span>
+                  <span className="text-mono-sm">{tech.bollinger_upper}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-body-sm text-muted-foreground">Bollinger Bas</span>
+                  <span className="text-mono-sm">{tech.bollinger_lower}</span>
+                </div>
+              </>
+            )}
+            <div className="flex items-center justify-between">
+              <span className="text-body-sm text-muted-foreground">Support (20j)</span>
+              <span className="text-mono-sm text-green-400">{tech.support}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-body-sm text-muted-foreground">Résistance (20j)</span>
+              <span className="text-mono-sm text-red-400">{tech.resistance}</span>
+            </div>
+            {tech.atr_14 && (
+              <div className="flex items-center justify-between">
+                <span className="text-body-sm text-muted-foreground">ATR (14)</span>
+                <span className="text-mono-sm">{tech.atr_14}</span>
+              </div>
+            )}
+            {volRatio && (
+              <div className="flex items-center justify-between">
+                <span className="text-body-sm text-muted-foreground">Volume vs Moy.</span>
+                <span className={`text-mono-sm font-semibold ${parseFloat(volRatio) > 1.2 ? 'text-green-400' : parseFloat(volRatio) < 0.8 ? 'text-red-400' : 'text-muted-foreground'}`}>{volRatio}x</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-background" data-testid="dashboard-page">
       <div className="fixed inset-0 grid-pattern opacity-40 pointer-events-none" />
@@ -387,6 +500,9 @@ const Dashboard = () => {
                     </div>
                   </div>
                 )}
+
+                {/* Technical Analysis */}
+                {result.technical && <TechnicalPanel tech={result.technical} />}
               </div>
             )}
 
@@ -471,6 +587,9 @@ const Dashboard = () => {
                     </div>
                   ))}
                 </div>
+
+                {/* Technical Analysis for Compare */}
+                {compareResults.technical && <TechnicalPanel tech={compareResults.technical} />}
               </div>
             )}
           </div>

@@ -81,6 +81,26 @@ class ConsensusRequest(BaseModel):
     timeframe: str   # court_terme, moyen_terme, long_terme
     model: str       # gpt-5.2, gemini-3-flash, claude-sonnet-4.5
 
+class TechnicalIndicators(BaseModel):
+    sma_20: Optional[float] = None
+    sma_50: Optional[float] = None
+    sma_200: Optional[float] = None
+    ema_12: Optional[float] = None
+    ema_26: Optional[float] = None
+    rsi_14: Optional[float] = None
+    macd: Optional[float] = None
+    macd_signal: Optional[float] = None
+    macd_histogram: Optional[float] = None
+    bollinger_upper: Optional[float] = None
+    bollinger_middle: Optional[float] = None
+    bollinger_lower: Optional[float] = None
+    current_price: Optional[float] = None
+    volume_avg_20: Optional[float] = None
+    volume_current: Optional[float] = None
+    support: Optional[float] = None
+    resistance: Optional[float] = None
+    atr_14: Optional[float] = None
+
 class ConsensusResult(BaseModel):
     id: str
     ticker: str
@@ -93,6 +113,7 @@ class ConsensusResult(BaseModel):
     score: Optional[int] = None
     key_points: List[str]
     sources: List[str]
+    technical: Optional[TechnicalIndicators] = None
     created_at: datetime
 
 class SearchHistoryItem(BaseModel):
@@ -165,6 +186,7 @@ class CompareResponse(BaseModel):
     asset_type: str
     timeframe: str
     results: List[CompareModelResult]
+    technical: Optional[TechnicalIndicators] = None
     created_at: datetime
 
 # ============ HELPER FUNCTIONS ============
@@ -559,6 +581,109 @@ async def get_stock_chart(symbol: str, period: str = "1mo"):
         logger.error(f"Stock chart error for {symbol}: {e}")
         raise HTTPException(status_code=500, detail=f"Error fetching data for {symbol}")
 
+# ============ TECHNICAL ANALYSIS ============
+
+def calculate_technical_indicators(ticker: str) -> tuple:
+    """Calculate real technical indicators from yfinance data. Returns (TechnicalIndicators, context_string)"""
+    import yfinance as yf
+    import numpy as np
+
+    try:
+        t = yf.Ticker(ticker)
+        hist = t.history(period="1y")
+        if hist.empty or len(hist) < 30:
+            return None, ""
+
+        close = hist['Close']
+        high = hist['High']
+        low = hist['Low']
+        volume = hist['Volume']
+        current = float(close.iloc[-1])
+
+        # SMA
+        sma_20 = float(close.rolling(20).mean().iloc[-1]) if len(close) >= 20 else None
+        sma_50 = float(close.rolling(50).mean().iloc[-1]) if len(close) >= 50 else None
+        sma_200 = float(close.rolling(200).mean().iloc[-1]) if len(close) >= 200 else None
+
+        # EMA
+        ema_12 = float(close.ewm(span=12).mean().iloc[-1])
+        ema_26 = float(close.ewm(span=26).mean().iloc[-1])
+
+        # RSI 14
+        delta = close.diff()
+        gain = delta.where(delta > 0, 0).rolling(14).mean()
+        loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
+        rs = gain / loss
+        rsi_series = 100 - (100 / (1 + rs))
+        rsi_14 = float(rsi_series.iloc[-1]) if not rsi_series.empty else None
+
+        # MACD
+        macd_line = ema_12 - ema_26
+        macd_signal_series = close.ewm(span=12).mean() - close.ewm(span=26).mean()
+        macd_signal = float(macd_signal_series.ewm(span=9).mean().iloc[-1])
+        macd_hist = macd_line - macd_signal
+
+        # Bollinger Bands (20, 2)
+        bb_mid = sma_20
+        bb_std = float(close.rolling(20).std().iloc[-1]) if len(close) >= 20 else 0
+        bb_upper = bb_mid + 2 * bb_std if bb_mid else None
+        bb_lower = bb_mid - 2 * bb_std if bb_mid else None
+
+        # Volume
+        vol_avg = float(volume.rolling(20).mean().iloc[-1]) if len(volume) >= 20 else None
+        vol_current = float(volume.iloc[-1])
+
+        # Support / Resistance (20-day low/high)
+        support = float(low.tail(20).min())
+        resistance = float(high.tail(20).max())
+
+        # ATR 14
+        tr = np.maximum(high - low, np.abs(high - close.shift(1)), np.abs(low - close.shift(1)))
+        atr_14 = float(tr.rolling(14).mean().iloc[-1]) if len(tr) >= 14 else None
+
+        indicators = TechnicalIndicators(
+            sma_20=round(sma_20, 2) if sma_20 else None,
+            sma_50=round(sma_50, 2) if sma_50 else None,
+            sma_200=round(sma_200, 2) if sma_200 else None,
+            ema_12=round(ema_12, 2),
+            ema_26=round(ema_26, 2),
+            rsi_14=round(rsi_14, 2) if rsi_14 else None,
+            macd=round(macd_line, 4),
+            macd_signal=round(macd_signal, 4),
+            macd_histogram=round(macd_hist, 4),
+            bollinger_upper=round(bb_upper, 2) if bb_upper else None,
+            bollinger_middle=round(bb_mid, 2) if bb_mid else None,
+            bollinger_lower=round(bb_lower, 2) if bb_lower else None,
+            current_price=round(current, 2),
+            volume_avg_20=round(vol_avg, 0) if vol_avg else None,
+            volume_current=round(vol_current, 0),
+            support=round(support, 2),
+            resistance=round(resistance, 2),
+            atr_14=round(atr_14, 2) if atr_14 else None
+        )
+
+        # Build context string for AI
+        def fmt(val, decimals=2):
+            return f"{val:.{decimals}f}" if val is not None else "N/A"
+
+        ctx = f"""--- ANALYSE TECHNIQUE ({ticker}) ---
+Prix actuel: {fmt(current)}
+SMA 20: {fmt(sma_20)} | SMA 50: {fmt(sma_50)} | SMA 200: {fmt(sma_200)}
+EMA 12: {fmt(ema_12)} | EMA 26: {fmt(ema_26)}
+RSI (14): {fmt(rsi_14, 1)} {'(SURACHAT >70)' if rsi_14 and rsi_14 > 70 else '(SURVENTE <30)' if rsi_14 and rsi_14 < 30 else ''}
+MACD: {fmt(macd_line, 4)} | Signal: {fmt(macd_signal, 4)} | Histogramme: {fmt(macd_hist, 4)} {'(HAUSSIER)' if macd_hist > 0 else '(BAISSIER)'}
+Bollinger: Haut {fmt(bb_upper)} | Milieu {fmt(bb_mid)} | Bas {fmt(bb_lower)}
+Support (20j): {fmt(support)} | Résistance (20j): {fmt(resistance)}
+ATR (14): {fmt(atr_14)}
+Volume actuel: {vol_current:,.0f} | Volume moyen 20j: {fmt(vol_avg, 0) if vol_avg else 'N/A'}
+Position prix vs SMA: {'Au-dessus SMA50' if sma_50 and current > sma_50 else 'En-dessous SMA50' if sma_50 else 'N/A'} | {'Au-dessus SMA200' if sma_200 and current > sma_200 else 'En-dessous SMA200' if sma_200 else 'N/A'}
+"""
+        return indicators, ctx
+
+    except Exception as e:
+        logger.warning(f"Technical analysis failed for {ticker}: {e}")
+        return None, ""
+
 # ============ LIVE MARKET DATA HELPER ============
 
 async def fetch_live_context(ticker: str, asset_type: str) -> str:
@@ -748,8 +873,9 @@ Réponds en JSON :
 
 IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies. Le champ 'score' est un entier de 1 à 10."""
 
-    # Fetch live context
+    # Fetch live context + technical indicators
     live_context = await fetch_live_context(consensus_request.ticker, consensus_request.asset_type)
+    tech_indicators, tech_context = calculate_technical_indicators(consensus_request.ticker)
 
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
@@ -763,9 +889,11 @@ IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies. Le ch
 - Type d'actif: {asset_labels.get(consensus_request.asset_type, consensus_request.asset_type)}
 - Horizon d'investissement: {timeframe_labels.get(consensus_request.timeframe, consensus_request.timeframe)}
 
+{tech_context}
+
 {live_context}
 
-Analyse les données ci-dessus et détermine : est-ce que ce titre a un FORT consensus à l'achat ? Attribue un score de 1 à 10 et justifie avec les données réelles."""
+Analyse les indicateurs techniques ET les données fondamentales ci-dessus. Attribue un score de 1 à 10 et justifie avec les données réelles."""
 
     try:
         user_message = UserMessage(text=user_prompt)
@@ -822,6 +950,7 @@ Analyse les données ci-dessus et détermine : est-ce que ce titre a un FORT con
             score=result_data.get("score"),
             key_points=result_data.get("key_points", []),
             sources=result_data.get("sources", []),
+            technical=tech_indicators,
             created_at=datetime.now(timezone.utc)
         )
         
@@ -1070,11 +1199,13 @@ async def compare_models(
     """Compare all 3 AI models on the same ticker in parallel"""
     models = ["gpt-5.2", "gemini-3-flash", "claude-sonnet-4.5"]
 
-    # Fetch live context once, share across all 3 models
+    # Fetch live context + technical indicators once, share across all 3 models
     live_context = await fetch_live_context(request.ticker, request.asset_type)
+    tech_indicators, tech_context = calculate_technical_indicators(request.ticker)
+    combined_context = f"{tech_context}\n{live_context}" if tech_context else live_context
 
     results = await asyncio.gather(
-        *[_call_single_model(m, request.ticker, request.asset_type, request.timeframe, live_context) for m in models]
+        *[_call_single_model(m, request.ticker, request.asset_type, request.timeframe, combined_context) for m in models]
     )
 
     compare_id = f"cmp_{uuid.uuid4().hex[:12]}"
@@ -1106,6 +1237,7 @@ async def compare_models(
         asset_type=request.asset_type,
         timeframe=request.timeframe,
         results=list(results),
+        technical=tech_indicators,
         created_at=now
     )
 
@@ -1343,8 +1475,9 @@ Réponds en JSON :
     "sources": ["source 1", "source 2", "source 3"]
 }"""
 
-    # Fetch live context
+    # Fetch live context + technical indicators
     live_context = await fetch_live_context(item['ticker'], item['asset_type'])
+    tech_indicators, tech_context = calculate_technical_indicators(item['ticker'])
 
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
@@ -1358,9 +1491,11 @@ Réponds en JSON :
 - Type d'actif: {asset_labels.get(item['asset_type'], item['asset_type'])}
 - Horizon d'investissement: {timeframe_labels.get(item['timeframe'], item['timeframe'])}
 
+{tech_context}
+
 {live_context}
 
-Score de 1 à 10 avec justification basée sur les données réelles."""
+Score de 1 à 10 avec justification basée sur les indicateurs techniques et données réelles."""
 
     try:
         user_message = UserMessage(text=user_prompt)
@@ -1426,6 +1561,7 @@ Score de 1 à 10 avec justification basée sur les données réelles."""
             score=result_data.get("score"),
             key_points=result_data.get("key_points", []),
             sources=result_data.get("sources", []),
+            technical=tech_indicators,
             created_at=now
         )
         
