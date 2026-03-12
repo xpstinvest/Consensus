@@ -634,64 +634,58 @@ async def fetch_live_context(ticker: str, asset_type: str) -> str:
 
 
 async def fetch_market_context(asset_type: str, regulation: str, horizon: str) -> str:
-    """Fetch live market context for suggestions (general market search, not ticker-specific)"""
+    """Fetch live market context for suggestions (web search for top picks)"""
     context_parts = []
 
-    # 1. Get major index data via yfinance
-    try:
-        import yfinance as yf
-        indices = {"^GSPC": "S&P 500", "^IXIC": "NASDAQ", "^DJI": "Dow Jones"}
-        if regulation == "eu":
-            indices = {"^STOXX50E": "Euro Stoxx 50", "^FTSE": "FTSE 100", "^GDAXI": "DAX"}
-
-        idx_section = "--- INDICES DE MARCHÉ EN TEMPS RÉEL ---\n"
-        for symbol, name in indices.items():
-            try:
-                t = yf.Ticker(symbol)
-                info = t.info
-                price = info.get("regularMarketPrice", "N/A")
-                change = info.get("regularMarketChangePercent", "N/A")
-                idx_section += f"{name}: {price} ({'+' if isinstance(change, (int, float)) and change > 0 else ''}{change}%)\n"
-            except Exception:
-                pass
-        context_parts.append(idx_section)
-    except Exception as e:
-        logger.warning(f"Index data fetch failed: {e}")
-
-    # 2. Web search for market trends
+    # Web search for specific top picks
     try:
         from duckduckgo_search import DDGS
 
-        asset_query_map = {
-            "action": "best stocks to buy",
-            "etf": "best ETF to invest in"
-        }
-        reg_map = {"us": "US", "eu": "Europe", "tout": "global"}
+        asset_map = {"action": "stocks", "etf": "ETFs"}
+        reg_map = {"us": "US American", "eu": "European", "tout": ""}
         horizon_map = {
-            "1_mois": "short term 1 month",
-            "3_mois": "short term 3 months",
-            "6_mois": "medium term 6 months",
+            "1_mois": "1 month short term",
+            "3_mois": "3 months",
+            "6_mois": "6 months",
             "1_an": "1 year",
-            "5_ans": "long term 5 years",
-            "10_ans": "long term 10 years"
+            "5_ans": "5 years long term",
+            "10_ans": "10 years long term"
         }
 
-        query = f"{asset_query_map.get(asset_type, 'best investments')} {reg_map.get(regulation, '')} {horizon_map.get(horizon, '')} {datetime.now().strftime('%Y')}"
+        asset = asset_map.get(asset_type, "stocks")
+        reg = reg_map.get(regulation, "")
+        hor = horizon_map.get(horizon, "1 year")
 
+        queries = [
+            f"best {reg} {asset} to buy now {datetime.now().strftime('%B %Y')} analyst strong buy",
+            f"top 10 {reg} {asset} strong buy consensus {datetime.now().strftime('%Y')}",
+            f"best {reg} {asset} recommendations {hor} investment"
+        ]
+
+        all_results = []
         with DDGS() as ddgs:
-            results = list(ddgs.text(query, max_results=7))
+            for q in queries:
+                try:
+                    results = list(ddgs.text(q, max_results=5))
+                    all_results.extend(results)
+                except Exception:
+                    pass
 
-        if results:
-            web_section = "--- RÉSULTATS DE RECHERCHE WEB (TENDANCES MARCHÉ) ---\n"
-            for r in results:
-                web_section += f"• {r.get('title', '')}\n"
-                web_section += f"  {r.get('body', '')[:300]}\n"
-                web_section += f"  Source: {r.get('href', '')}\n\n"
+        if all_results:
+            web_section = "--- RÉSULTATS DE RECHERCHE WEB (TOP PICKS ANALYSTES) ---\n"
+            seen = set()
+            for r in all_results:
+                title = r.get('title', '')
+                if title not in seen:
+                    seen.add(title)
+                    web_section += f"• {title}\n"
+                    web_section += f"  {r.get('body', '')[:400]}\n"
+                    web_section += f"  Source: {r.get('href', '')}\n\n"
             context_parts.append(web_section)
     except Exception as e:
         logger.warning(f"Market web search failed: {e}")
 
-    return "\n".join(context_parts) if context_parts else ""
+    return "\n".join(context_parts) if context_parts else "Utilise tes connaissances des marchés financiers pour recommander les meilleurs titres."
 
 # ============ CONSENSUS ROUTES ============
 
@@ -871,14 +865,7 @@ async def generate_suggestions(
     
     provider, model_name = model_configs.get(request.model, ("openai", "gpt-5.2"))
     
-    system_prompt = """Tu es un analyste financier expert. Ton objectif : trouver les 10 titres financiers qui ont le PLUS FORT CONSENSUS À L'ACHAT en ce moment, basé sur les DONNÉES DE MARCHÉ EN TEMPS RÉEL fournies.
-
-CRITÈRES DE SÉLECTION (par ordre d'importance) :
-1. Recommandation analystes majoritaire à "buy" ou "strong buy"
-2. Prix actuel significativement sous l'objectif de prix moyen des analystes
-3. Momentum technique positif (prix > moyennes mobiles)
-4. Actualités/catalyseurs récents positifs
-5. Volume d'échanges élevé confirmant l'intérêt acheteur
+    system_prompt = """Tu es un analyste financier expert. Ton objectif : trouver les 10 titres financiers qui ont le PLUS FORT CONSENSUS À L'ACHAT en ce moment.
 
 Pour chaque titre, attribue un SCORE D'ACHAT de 1 à 10 :
 - 8-10 : Très fort consensus acheteur
@@ -887,21 +874,16 @@ Pour chaque titre, attribue un SCORE D'ACHAT de 1 à 10 :
 
 CLASSE LES TITRES DU PLUS FORT AU PLUS FAIBLE SCORE D'ACHAT.
 
-Réponds UNIQUEMENT en JSON :
+Tu DOIS retourner EXACTEMENT 10 titres. Réponds UNIQUEMENT avec le JSON suivant, sans texte avant ni après :
 {
     "suggestions": [
-        {
-            "ticker": "AAPL",
-            "name": "Apple Inc.",
-            "recommendation": "ACHETER_FORT",
-            "confidence": "ELEVE",
-            "score": 9,
-            "reason": "Consensus analystes 'strong buy', prix 15% sous objectif, momentum positif."
-        }
+        {"ticker": "AAPL", "name": "Apple Inc.", "recommendation": "ACHETER_FORT", "confidence": "ELEVE", "score": 9, "reason": "Consensus strong buy, prix sous objectif."},
+        {"ticker": "MSFT", "name": "Microsoft Corp.", "recommendation": "ACHETER", "confidence": "MOYEN", "score": 7, "reason": "Fondamentaux solides."}
     ]
 }
 
-IMPORTANT: Base tes recommandations sur les données réelles fournies. Ne recommande que des titres avec un vrai signal d'achat."""
+Recommandation possible : ACHETER_FORT, ACHETER, CONSERVER, VENDRE, VENDRE_FORT
+Confiance possible : ELEVE, MOYEN, FAIBLE"""
 
     # Fetch live market context
     live_context = await fetch_market_context(request.asset_type, request.regulation, request.horizon)
@@ -912,15 +894,18 @@ IMPORTANT: Base tes recommandations sur les données réelles fournies. Ne recom
         system_message=system_prompt
     ).with_model(provider, model_name)
     
-    user_prompt = f"""Trouve les 10 titres avec le PLUS FORT CONSENSUS À L'ACHAT selon ces critères :
+    user_prompt = f"""Trouve les 10 {asset_labels.get(request.asset_type, request.asset_type)} avec le PLUS FORT CONSENSUS À L'ACHAT.
 
-- Type d'actif: {asset_labels.get(request.asset_type, request.asset_type)}
-- Régulation/Marché: {regulation_labels.get(request.regulation, request.regulation)}
-- Horizon d'investissement: {horizon_labels.get(request.horizon, request.horizon)}
+Critères :
+- Type : {asset_labels.get(request.asset_type, request.asset_type)}
+- Marché : {regulation_labels.get(request.regulation, request.regulation)}
+- Horizon : {horizon_labels.get(request.horizon, request.horizon)}
+
+Voici des informations récentes du web pour t'aider :
 
 {live_context}
 
-Base-toi sur les données de marché et les articles web ci-dessus. Classe les titres du PLUS FORT au PLUS FAIBLE consensus acheteur, avec un score de 1 à 10 pour chacun. Ne recommande que des titres avec un vrai signal d'achat ({request.regulation.upper()})."""
+IMPORTANT : Tu DOIS retourner exactement 10 titres en JSON, classés du score le plus élevé au plus bas. Chaque titre doit avoir : ticker, name, recommendation, confidence, score (1-10), reason."""
 
     try:
         user_message = UserMessage(text=user_prompt)
@@ -931,7 +916,8 @@ Base-toi sur les données de marché et les articles web ci-dessus. Classe les t
         
         json_match = re.search(r'\{[\s\S]*\}', response_text)
         if json_match:
-            result_data = json.loads(json_match.group())
+            parsed_json = json_match.group()
+            result_data = json.loads(parsed_json)
         else:
             result_data = {"suggestions": []}
         
