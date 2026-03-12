@@ -735,15 +735,15 @@ async def fetch_live_context(ticker: str, asset_type: str) -> str:
 
     # 2. Web search via DuckDuckGo
     try:
-        from duckduckgo_search import DDGS
+        from ddgs import DDGS
         query = f"{ticker} stock analyst consensus recommendation {datetime.now().strftime('%Y')}"
         if asset_type == "crypto":
             query = f"{ticker} crypto price prediction analysis {datetime.now().strftime('%Y')}"
         elif asset_type == "etf":
             query = f"{ticker} ETF analysis recommendation {datetime.now().strftime('%Y')}"
 
-        with DDGS() as ddgs:
-            results = list(ddgs.text(query, max_results=5))
+        ddgs = DDGS()
+        results = list(ddgs.text(query, max_results=5))
 
         if results:
             web_section = "--- RÉSULTATS DE RECHERCHE WEB ---\n"
@@ -759,52 +759,49 @@ async def fetch_live_context(ticker: str, asset_type: str) -> str:
 
 
 async def fetch_market_context(asset_type: str, regulation: str, horizon: str) -> str:
-    """Fetch live market context for suggestions (web search for top picks)"""
+    """Fetch deep market context with diverse, targeted searches for original picks"""
     context_parts = []
 
-    # Web search for specific top picks
     try:
-        from duckduckgo_search import DDGS
+        from ddgs import DDGS
 
-        asset_map = {"action": "stocks", "etf": "ETFs"}
-        reg_map = {"us": "US American", "eu": "European", "tout": ""}
-        horizon_map = {
-            "1_mois": "1 month short term",
-            "3_mois": "3 months",
-            "6_mois": "6 months",
-            "1_an": "1 year",
-            "5_ans": "5 years long term",
-            "10_ans": "10 years long term"
-        }
-
-        asset = asset_map.get(asset_type, "stocks")
+        reg_map = {"us": "US", "eu": "European", "tout": ""}
         reg = reg_map.get(regulation, "")
-        hor = horizon_map.get(horizon, "1 year")
+        month_year = datetime.now().strftime('%B %Y')
+        year = datetime.now().strftime('%Y')
 
-        queries = [
-            f"best {reg} {asset} to buy now {datetime.now().strftime('%B %Y')} analyst strong buy",
-            f"top 10 {reg} {asset} strong buy consensus {datetime.now().strftime('%Y')}",
-            f"best {reg} {asset} recommendations {hor} investment"
-        ]
+        if asset_type == "action":
+            queries = [
+                f"undervalued {reg} stocks strong buy analyst upgrade {month_year}",
+                f"{reg} small cap mid cap stocks strongest buy consensus {year}",
+                f"best hidden gem {reg} stocks insider buying {year}",
+                f"highest analyst price target upside {reg} stocks {month_year}",
+            ]
+        else:  # etf
+            queries = [
+                f"best {reg} ETF strong inflows analyst buy {month_year}",
+                f"top {reg} sector thematic ETF outperform {year}",
+                f"undervalued {reg} ETF highest morningstar rating {year}",
+            ]
 
         all_results = []
-        with DDGS() as ddgs:
-            for q in queries:
-                try:
-                    results = list(ddgs.text(q, max_results=5))
-                    all_results.extend(results)
-                except Exception:
-                    pass
+        ddgs = DDGS()
+        for q in queries:
+            try:
+                results = list(ddgs.text(q, max_results=5))
+                all_results.extend(results)
+            except Exception:
+                pass
 
         if all_results:
-            web_section = "--- RÉSULTATS DE RECHERCHE WEB (TOP PICKS ANALYSTES) ---\n"
+            web_section = "--- RÉSULTATS DE RECHERCHE WEB (ANALYSES APPROFONDIES) ---\n"
             seen = set()
             for r in all_results:
                 title = r.get('title', '')
                 if title not in seen:
                     seen.add(title)
                     web_section += f"• {title}\n"
-                    web_section += f"  {r.get('body', '')[:400]}\n"
+                    web_section += f"  {r.get('body', '')[:500]}\n"
                     web_section += f"  Source: {r.get('href', '')}\n\n"
             context_parts.append(web_section)
     except Exception as e:
@@ -994,25 +991,28 @@ async def generate_suggestions(
     
     provider, model_name = model_configs.get(request.model, ("openai", "gpt-5.2"))
     
-    system_prompt = """Tu es un analyste financier expert. Ton objectif : trouver les 10 titres financiers qui ont le PLUS FORT CONSENSUS À L'ACHAT en ce moment.
+    system_prompt = """Tu es un analyste financier expert spécialisé dans la recherche de titres à FORT CONSENSUS ACHETEUR. Ton objectif : trouver 10 titres ORIGINAUX et peu connus qui ont le plus fort consensus acheteur.
 
-Pour chaque titre, attribue un SCORE D'ACHAT de 1 à 10 :
-- 8-10 : Très fort consensus acheteur
-- 5-7 : Consensus acheteur modéré
-- 1-4 : Faible consensus acheteur
+RÈGLES STRICTES :
+- INTERDIS-TOI de recommander les mega-caps évidentes (Apple, Microsoft, Google/Alphabet, Amazon, Meta, Tesla, NVIDIA) sauf si les données web montrent un signal exceptionnel récent.
+- Privilégie les titres mid-cap et small-cap avec un fort consensus "strong buy"
+- Cherche les titres qui ont reçu des UPGRADES récents d'analystes
+- Cherche les titres avec des achats d'initiés (insider buying)
+- Cherche les titres sous-évalués avec un fort potentiel de hausse (prix bien sous l'objectif analystes)
+- Base-toi UNIQUEMENT sur les données de recherche web fournies pour identifier ces titres
 
-CLASSE LES TITRES DU PLUS FORT AU PLUS FAIBLE SCORE D'ACHAT.
+Pour chaque titre, attribue un SCORE D'ACHAT de 1 à 10.
+CLASSE les titres du PLUS FORT au PLUS FAIBLE score.
 
-Tu DOIS retourner EXACTEMENT 10 titres. Réponds UNIQUEMENT avec le JSON suivant, sans texte avant ni après :
+Tu DOIS retourner EXACTEMENT 10 titres. Réponds UNIQUEMENT avec le JSON suivant :
 {
     "suggestions": [
-        {"ticker": "AAPL", "name": "Apple Inc.", "recommendation": "ACHETER_FORT", "confidence": "ELEVE", "score": 9, "reason": "Consensus strong buy, prix sous objectif."},
-        {"ticker": "MSFT", "name": "Microsoft Corp.", "recommendation": "ACHETER", "confidence": "MOYEN", "score": 7, "reason": "Fondamentaux solides."}
+        {"ticker": "SYMBOL", "name": "Nom complet", "recommendation": "ACHETER_FORT", "confidence": "ELEVE", "score": 9, "reason": "Raison précise basée sur les données web avec chiffres."}
     ]
 }
 
-Recommandation possible : ACHETER_FORT, ACHETER, CONSERVER, VENDRE, VENDRE_FORT
-Confiance possible : ELEVE, MOYEN, FAIBLE"""
+Recommandation : ACHETER_FORT, ACHETER, CONSERVER, VENDRE, VENDRE_FORT
+Confiance : ELEVE, MOYEN, FAIBLE"""
 
     # Fetch live market context
     live_context = await fetch_market_context(request.asset_type, request.regulation, request.horizon)
@@ -1023,18 +1023,24 @@ Confiance possible : ELEVE, MOYEN, FAIBLE"""
         system_message=system_prompt
     ).with_model(provider, model_name)
     
-    user_prompt = f"""Trouve les 10 {asset_labels.get(request.asset_type, request.asset_type)} avec le PLUS FORT CONSENSUS À L'ACHAT.
+    user_prompt = f"""Trouve les 10 titres les PLUS ORIGINAUX avec le PLUS FORT CONSENSUS À L'ACHAT.
 
 Critères :
 - Type : {asset_labels.get(request.asset_type, request.asset_type)}
 - Marché : {regulation_labels.get(request.regulation, request.regulation)}
 - Horizon : {horizon_labels.get(request.horizon, request.horizon)}
 
-Voici des informations récentes du web pour t'aider :
+Voici les résultats de recherches approfondies sur le web (upgrades analystes, achats d'initiés, titres sous-évalués, small/mid caps) :
 
 {live_context}
 
-IMPORTANT : Tu DOIS retourner exactement 10 titres en JSON, classés du score le plus élevé au plus bas. Chaque titre doit avoir : ticker, name, recommendation, confidence, score (1-10), reason."""
+IMPORTANT :
+- Identifie les VRAIS tickers mentionnés dans les articles web ci-dessus
+- NE recommande PAS Apple, Microsoft, Google/Alphabet, Amazon, Meta, Tesla sauf signal exceptionnel dans les données
+- Privilégie les mid-caps et small-caps avec consensus "strong buy"
+- Si les articles ne contiennent pas assez de tickers explicites, complète la liste avec des titres que tu connais qui correspondent aux MÊMES critères (sous-évalués, upgrades récents, achats d'initiés, mid/small cap, fort consensus)
+- Chaque titre DOIT avoir un ticker valide (pas de "N/A" ou "TBD")
+- Retourne EXACTEMENT 10 titres en JSON, classés par score décroissant"""
 
     try:
         user_message = UserMessage(text=user_prompt)
@@ -1052,8 +1058,11 @@ IMPORTANT : Tu DOIS retourner exactement 10 titres en JSON, classés du score le
         
         suggestions = []
         for item in result_data.get("suggestions", [])[:10]:
+            ticker_val = item.get("ticker", "").strip().upper()
+            if not ticker_val or ticker_val in ("N/A", "TBD", ""):
+                continue
             suggestions.append(SuggestedTicker(
-                ticker=item.get("ticker", "N/A"),
+                ticker=ticker_val,
                 name=item.get("name", "Unknown"),
                 recommendation=item.get("recommendation", "CONSERVER"),
                 confidence=item.get("confidence", "MOYEN"),
