@@ -1,31 +1,75 @@
 # Consensus AI - Product Requirements Document
 
 ## Problem Statement
-Application de recherche de titres financiers avec le PLUS FORT CONSENSUS À L'ACHAT, utilisant 3 modèles IA avec données web en temps réel et analyse technique.
+Application de recherche de titres financiers avec le PLUS FORT CONSENSUS À L'ACHAT, utilisant 3 modèles IA avec données web en temps réel et analyse technique approfondie.
 
 ## Architecture
 - **Frontend**: React, Shadcn/UI, Tailwind CSS
 - **Backend**: FastAPI, MongoDB
 - **Auth**: JWT + Emergent Google OAuth
-- **LLM**: emergentintegrations (EMERGENT_LLM_KEY)
-- **Live Data**: yfinance + duckduckgo-search
+- **LLM**: emergentintegrations (EMERGENT_LLM_KEY) - GPT-5.2, Gemini 3 Flash, Claude Sonnet 4.5
+- **Live Data**: yfinance + ddgs (DuckDuckGo Search)
 - **Technical Analysis**: numpy + yfinance (SMA, EMA, RSI, MACD, Bollinger, ATR, Support/Resistance)
 
-## Implemented Features
-- [x] Core: Auth, Admin, Dashboard, Suggestions, Watchlist, Stock chart popup
-- [x] UI: Dark/light theme, uniform design system
-- [x] AI Comparison: Parallel GPT-5.2, Gemini 3, Claude in 3-column grid
-- [x] Live Data: yfinance + DuckDuckGo injected into all AI prompts
-- [x] Buy Consensus Scoring: Score 1-10, color-coded
-- [x] Real Technical Analysis: SMA 20/50/200, EMA 12/26, RSI(14), MACD+Signal+Histogram, Bollinger Bands, Support/Resistance, ATR(14), Volume ratio
-- [x] Technical indicators displayed in results (3-column layout with visual RSI bar)
-- [x] Technical data fed to AI for more informed analysis
+## Core Features
 
-## Backlog
-- [ ] Export PDF/CSV
-- [ ] Price alerts
+### Implemented Features (100%)
+- [x] **Authentication**: JWT + Google OAuth
+- [x] **Admin Panel**: Stats, user management (id: consensus, mdp: 728592)
+- [x] **Single Ticker Analysis**: Search by ticker with AI consensus
+- [x] **Suggestion List**: Generate Top 10 tickers with strongest buy consensus
+- [x] **Watchlist**: Save tickers, refresh consensus
+- [x] **Stock Chart Popup**: View price history for any ticker
+- [x] **Compare 3 IA**: Parallel analysis from GPT-5.2, Gemini 3, Claude
+- [x] **Live Web Search**: yfinance + DuckDuckGo data injection
+- [x] **DUAL-SCORE SYSTEM** (March 2026):
+  - `score_market` (1-10): AI-generated score from market analysis (news, analyst ratings, web search)
+  - `score_technical` (1-10): Algorithmic score from technical indicators
+- [x] **Technical Analysis Panels**: RSI(14), MACD, SMA 20/50/200, EMA 12/26, Bollinger Bands, Support/Resistance, ATR(14), Volume ratio
+
+### UI/UX
+- [x] Dark/light theme toggle
+- [x] Uniform design system
+- [x] Color-coded score badges: green (8-10), yellow (5-7), red (1-4)
+- [x] "Données en direct" badge
+- [x] Expandable technical analysis panels
+
+## Backlog (Future Tasks)
+- [ ] **P1**: Export PDF/CSV for analysis results
+- [ ] **P2**: Price alerts for watchlist items
 - [ ] Portfolio tracking
 - [ ] Historical consensus trends
 
+## Technical Details
+
+### Key Endpoints
+- `POST /api/consensus/search` - Single ticker analysis
+- `POST /api/consensus/compare` - Compare 3 AI models
+- `POST /api/consensus/suggestions` - Generate Top 10 list
+- `GET/POST /api/consensus/watchlist` - Watchlist management
+- `GET /api/stocks/{symbol}/chart` - Stock chart data
+
+### Data Models
+- `ConsensusResult`: id, ticker, asset_type, timeframe, model, consensus, recommendation, confidence, score_market, score_technical, key_points, sources, technical
+- `SuggestedTicker`: ticker, name, recommendation, confidence, score_market, score_technical, reason, technical
+- `TechnicalIndicators`: sma_20/50/200, ema_12/26, rsi_14, macd, bollinger_*, support, resistance, atr_14, volume_*
+
+### Scoring System
+- **Score Marché** (AI-driven): Evaluates buy consensus strength from:
+  - Analyst ratings and recommendations
+  - News sentiment
+  - Price targets vs current price
+  - Web search context
+- **Score Technique** (Algorithmic): Calculated from:
+  - Price position vs SMA 20/50/200
+  - RSI (oversold < 30, overbought > 70)
+  - MACD histogram direction
+  - Bollinger band position
+  - Volume ratio
+
 ## Credentials
-- Admin: username=consensus, password=728592
+- **Admin**: username=consensus, password=728592
+- **Test User**: testuser@example.com / testpass123
+
+## Last Updated
+March 12, 2026 - Dual-Score System implementation complete
