@@ -110,7 +110,8 @@ class ConsensusResult(BaseModel):
     consensus: str
     recommendation: str
     confidence: str
-    score: Optional[int] = None
+    score_market: Optional[int] = None
+    score_technical: Optional[int] = None
     key_points: List[str]
     sources: List[str]
     technical: Optional[TechnicalIndicators] = None
@@ -124,7 +125,8 @@ class SearchHistoryItem(BaseModel):
     model: str
     recommendation: str
     confidence: str
-    score: Optional[int] = None
+    score_market: Optional[int] = None
+    score_technical: Optional[int] = None
     created_at: datetime
 
 class WatchlistItem(BaseModel):
@@ -153,8 +155,10 @@ class SuggestedTicker(BaseModel):
     name: str
     recommendation: str
     confidence: str
-    score: Optional[int] = None
+    score_market: Optional[int] = None
+    score_technical: Optional[int] = None
     reason: str
+    technical: Optional[TechnicalIndicators] = None
 
 class SuggestionsResponse(BaseModel):
     id: str
@@ -175,7 +179,7 @@ class CompareModelResult(BaseModel):
     consensus: str
     recommendation: str
     confidence: str
-    score: Optional[int] = None
+    score_market: Optional[int] = None
     key_points: List[str]
     sources: List[str]
     error: Optional[str] = None
@@ -187,6 +191,7 @@ class CompareResponse(BaseModel):
     timeframe: str
     results: List[CompareModelResult]
     technical: Optional[TechnicalIndicators] = None
+    score_technical: Optional[int] = None
     created_at: datetime
 
 # ============ HELPER FUNCTIONS ============
@@ -684,6 +689,73 @@ Position prix vs SMA: {'Au-dessus SMA50' if sma_50 and current > sma_50 else 'En
         logger.warning(f"Technical analysis failed for {ticker}: {e}")
         return None, ""
 
+
+def calculate_technical_score(indicators: TechnicalIndicators) -> int:
+    """Calculate objective technical score (1-10) from indicators"""
+    if not indicators or not indicators.current_price:
+        return 5
+
+    score = 5.0  # neutral base
+    price = indicators.current_price
+
+    # SMA signals (+/- 0.5 each)
+    if indicators.sma_20 and price > indicators.sma_20:
+        score += 0.4
+    elif indicators.sma_20:
+        score -= 0.4
+    if indicators.sma_50 and price > indicators.sma_50:
+        score += 0.5
+    elif indicators.sma_50:
+        score -= 0.5
+    if indicators.sma_200 and price > indicators.sma_200:
+        score += 0.6
+    elif indicators.sma_200:
+        score -= 0.6
+
+    # RSI signal (+/- 1)
+    if indicators.rsi_14:
+        if indicators.rsi_14 < 30:
+            score += 1.0  # oversold = buy signal
+        elif indicators.rsi_14 < 40:
+            score += 0.5
+        elif indicators.rsi_14 > 70:
+            score -= 1.0  # overbought = sell signal
+        elif indicators.rsi_14 > 60:
+            score -= 0.3
+
+    # MACD signal (+/- 0.8)
+    if indicators.macd_histogram:
+        if indicators.macd_histogram > 0:
+            score += 0.8
+        else:
+            score -= 0.8
+
+    # Bollinger position (+/- 0.5)
+    if indicators.bollinger_lower and indicators.bollinger_upper:
+        bb_range = indicators.bollinger_upper - indicators.bollinger_lower
+        if bb_range > 0:
+            position = (price - indicators.bollinger_lower) / bb_range
+            if position < 0.2:
+                score += 0.7  # near lower band = buy
+            elif position > 0.8:
+                score -= 0.5  # near upper band
+
+    # Volume signal (+/- 0.4)
+    if indicators.volume_avg_20 and indicators.volume_current:
+        vol_ratio = indicators.volume_current / indicators.volume_avg_20
+        if vol_ratio > 1.5:
+            score += 0.4  # high volume confirms trend
+        elif vol_ratio < 0.5:
+            score -= 0.3
+
+    # Support proximity (+0.3)
+    if indicators.support and price:
+        dist_support = (price - indicators.support) / price
+        if dist_support < 0.02:
+            score += 0.5  # very close to support
+
+    return max(1, min(10, round(score)))
+
 # ============ LIVE MARKET DATA HELPER ============
 
 async def fetch_live_context(ticker: str, asset_type: str) -> str:
@@ -853,22 +925,24 @@ Tu dois évaluer la FORCE DU CONSENSUS ACHETEUR sur une échelle :
 - VENDRE : Consensus défavorable, signaux négatifs dominants
 - VENDRE_FORT : Consensus très négatif, risques majeurs identifiés
 
-Le SCORE DE CONSENSUS (1-10) mesure la force du signal d'achat :
-- 8-10 (ELEVE) : Fort consensus acheteur — analystes unanimes, prix sous objectif >15%, tendance haussière claire
-- 5-7 (MOYEN) : Consensus modéré — signaux mixtes, potentiel limité ou incertain
-- 1-4 (FAIBLE) : Faible consensus acheteur — peu de signaux positifs, risques élevés
+Le SCORE MARCHÉ (1-10) mesure la force du consensus acheteur basé sur les FONDAMENTAUX et le MARCHÉ (avis analystes, actualités, objectifs de prix, tendances) :
+- 8-10 (ELEVE) : Fort consensus acheteur — analystes unanimes, prix sous objectif >15%, actualités très favorables
+- 5-7 (MOYEN) : Consensus modéré — signaux mixtes, potentiel limité
+- 1-4 (FAIBLE) : Faible consensus acheteur — peu de signaux positifs
+
+NOTE : Le score technique sera calculé séparément par algorithme. Toi, tu ne fournis QUE le score_market basé sur l'analyse de marché/fondamentale.
 
 Réponds en JSON :
 {
     "consensus": "Analyse détaillée de la force du consensus acheteur avec données chiffrées",
     "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
     "confidence": "ELEVE | MOYEN | FAIBLE",
-    "score": 8,
+    "score_market": 8,
     "key_points": ["point 1 avec données chiffrées", "point 2", "point 3", "point 4"],
     "sources": ["source 1", "source 2", "source 3"]
 }
 
-IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies. Le champ 'score' est un entier de 1 à 10."""
+IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies. Le champ 'score_market' est un entier de 1 à 10."""
 
     # Fetch live context + technical indicators
     live_context = await fetch_live_context(consensus_request.ticker, consensus_request.asset_type)
@@ -915,6 +989,7 @@ Analyse les indicateurs techniques ET les données fondamentales ci-dessus. Attr
             }
         
         search_id = f"search_{uuid.uuid4().hex[:12]}"
+        tech_score = calculate_technical_score(tech_indicators) if tech_indicators else None
         
         # Store in database
         search_doc = {
@@ -927,7 +1002,8 @@ Analyse les indicateurs techniques ET les données fondamentales ci-dessus. Attr
             "consensus": result_data.get("consensus", ""),
             "recommendation": result_data.get("recommendation", "CONSERVER"),
             "confidence": result_data.get("confidence", "MOYEN"),
-            "score": result_data.get("score"),
+            "score_market": result_data.get("score_market"),
+            "score_technical": tech_score,
             "key_points": result_data.get("key_points", []),
             "sources": result_data.get("sources", []),
             "created_at": datetime.now(timezone.utc).isoformat()
@@ -944,7 +1020,8 @@ Analyse les indicateurs techniques ET les données fondamentales ci-dessus. Attr
             consensus=result_data.get("consensus", ""),
             recommendation=result_data.get("recommendation", "CONSERVER"),
             confidence=result_data.get("confidence", "MOYEN"),
-            score=result_data.get("score"),
+            score_market=result_data.get("score_market"),
+            score_technical=tech_score,
             key_points=result_data.get("key_points", []),
             sources=result_data.get("sources", []),
             technical=tech_indicators,
@@ -1007,7 +1084,7 @@ CLASSE les titres du PLUS FORT au PLUS FAIBLE score.
 Tu DOIS retourner EXACTEMENT 10 titres. Réponds UNIQUEMENT avec le JSON suivant :
 {
     "suggestions": [
-        {"ticker": "SYMBOL", "name": "Nom complet", "recommendation": "ACHETER_FORT", "confidence": "ELEVE", "score": 9, "reason": "Raison précise basée sur les données web avec chiffres."}
+        {"ticker": "SYMBOL", "name": "Nom complet", "recommendation": "ACHETER_FORT", "confidence": "ELEVE", "score_market": 9, "reason": "Raison précise basée sur les données web avec chiffres."}
     ]
 }
 
@@ -1061,13 +1138,18 @@ IMPORTANT :
             ticker_val = item.get("ticker", "").strip().upper()
             if not ticker_val or ticker_val in ("N/A", "TBD", ""):
                 continue
+            # Calculate technical indicators for each ticker
+            item_tech, _ = calculate_technical_indicators(ticker_val)
+            item_tech_score = calculate_technical_score(item_tech) if item_tech else None
             suggestions.append(SuggestedTicker(
                 ticker=ticker_val,
                 name=item.get("name", "Unknown"),
                 recommendation=item.get("recommendation", "CONSERVER"),
                 confidence=item.get("confidence", "MOYEN"),
-                score=item.get("score"),
-                reason=item.get("reason", "")
+                score_market=item.get("score_market"),
+                score_technical=item_tech_score,
+                reason=item.get("reason", ""),
+                technical=item_tech
             ))
         
         suggestion_id = f"sugg_{uuid.uuid4().hex[:12]}"
@@ -1131,7 +1213,7 @@ async def _call_single_model(model_key: str, ticker: str, asset_type: str, timef
 
 Ton objectif : déterminer à quel point le consensus de marché est favorable à l'ACHAT de ce titre.
 
-Le SCORE DE CONSENSUS (1-10) mesure la force du signal d'achat :
+Le SCORE MARCHÉ (1-10) mesure la force du consensus acheteur basé sur les fondamentaux et le marché :
 - 8-10 (ELEVE) : Fort consensus acheteur
 - 5-7 (MOYEN) : Consensus modéré
 - 1-4 (FAIBLE) : Faible consensus acheteur
@@ -1141,7 +1223,7 @@ Réponds en JSON :
     "consensus": "Analyse de la force du consensus acheteur (3-5 phrases avec données chiffrées)",
     "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
     "confidence": "ELEVE | MOYEN | FAIBLE",
-    "score": 8,
+    "score_market": 8,
     "key_points": ["point 1", "point 2", "point 3"],
     "sources": ["source 1", "source 2"]
 }
@@ -1183,7 +1265,7 @@ Est-ce que ce titre a un FORT consensus à l'achat ? Score de 1 à 10 avec justi
             consensus=result_data.get("consensus", ""),
             recommendation=result_data.get("recommendation", "CONSERVER"),
             confidence=result_data.get("confidence", "MOYEN"),
-            score=result_data.get("score"),
+            score_market=result_data.get("score_market"),
             key_points=result_data.get("key_points", []),
             sources=result_data.get("sources", [])
         )
@@ -1194,7 +1276,7 @@ Est-ce que ce titre a un FORT consensus à l'achat ? Score de 1 à 10 avec justi
             consensus="",
             recommendation="CONSERVER",
             confidence="MOYEN",
-            score=None,
+            score_market=None,
             key_points=[],
             sources=[],
             error=str(e)
@@ -1219,6 +1301,7 @@ async def compare_models(
 
     compare_id = f"cmp_{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc)
+    tech_score = calculate_technical_score(tech_indicators) if tech_indicators else None
 
     # Store each result as a search too
     for r in results:
@@ -1233,7 +1316,8 @@ async def compare_models(
                 "consensus": r.consensus,
                 "recommendation": r.recommendation,
                 "confidence": r.confidence,
-                "score": r.score,
+                "score_market": r.score_market,
+                "score_technical": tech_score,
                 "key_points": r.key_points,
                 "sources": r.sources,
                 "created_at": now.isoformat()
@@ -1247,6 +1331,7 @@ async def compare_models(
         timeframe=request.timeframe,
         results=list(results),
         technical=tech_indicators,
+        score_technical=tech_score,
         created_at=now
     )
 
@@ -1275,7 +1360,8 @@ async def get_search_history(
             model=search["model"],
             recommendation=search["recommendation"],
             confidence=search["confidence"],
-            score=search.get("score"),
+            score_market=search.get("score_market", search.get("score")),
+            score_technical=search.get("score_technical"),
             created_at=created_at
         ))
     
@@ -1308,7 +1394,8 @@ async def get_search_detail(
         consensus=search_doc["consensus"],
         recommendation=search_doc["recommendation"],
         confidence=search_doc["confidence"],
-        score=search_doc.get("score"),
+        score_market=search_doc.get("score_market", search_doc.get("score")),
+        score_technical=search_doc.get("score_technical"),
         key_points=search_doc["key_points"],
         sources=search_doc["sources"],
         created_at=created_at
@@ -1469,7 +1556,7 @@ async def refresh_watchlist_item(
 
 Évalue la force du consensus acheteur pour ce titre en te basant sur les données réelles fournies.
 
-Le SCORE DE CONSENSUS (1-10) mesure la force du signal d'achat :
+Le SCORE MARCHÉ (1-10) mesure la force du consensus acheteur basé sur les fondamentaux et le marché :
 - 8-10 (ELEVE) : Fort consensus acheteur
 - 5-7 (MOYEN) : Consensus modéré
 - 1-4 (FAIBLE) : Faible consensus acheteur
@@ -1479,7 +1566,7 @@ Réponds en JSON :
     "consensus": "Analyse de la force du consensus acheteur basée sur les données en temps réel",
     "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
     "confidence": "ELEVE | MOYEN | FAIBLE",
-    "score": 8,
+    "score_market": 8,
     "key_points": ["point 1 avec données chiffrées", "point 2", "point 3", "point 4"],
     "sources": ["source 1", "source 2", "source 3"]
 }"""
@@ -1487,6 +1574,7 @@ Réponds en JSON :
     # Fetch live context + technical indicators
     live_context = await fetch_live_context(item['ticker'], item['asset_type'])
     tech_indicators, tech_context = calculate_technical_indicators(item['ticker'])
+    tech_score = calculate_technical_score(tech_indicators) if tech_indicators else None
 
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
@@ -1539,7 +1627,8 @@ Score de 1 à 10 avec justification basée sur les indicateurs techniques et don
             "consensus": result_data.get("consensus", ""),
             "recommendation": result_data.get("recommendation", "CONSERVER"),
             "confidence": result_data.get("confidence", "MOYEN"),
-            "score": result_data.get("score"),
+            "score_market": result_data.get("score_market"),
+            "score_technical": tech_score,
             "key_points": result_data.get("key_points", []),
             "sources": result_data.get("sources", []),
             "created_at": now.isoformat()
@@ -1553,7 +1642,8 @@ Score de 1 à 10 avec justification basée sur les indicateurs techniques et don
             {"$set": {
                 "last_recommendation": result_data.get("recommendation", "CONSERVER"),
                 "last_confidence": result_data.get("confidence", "MOYEN"),
-                "last_score": result_data.get("score"),
+                "last_score_market": result_data.get("score_market"),
+                "last_score_technical": tech_score,
                 "last_updated": now.isoformat()
             }}
         )
@@ -1567,7 +1657,8 @@ Score de 1 à 10 avec justification basée sur les indicateurs techniques et don
             consensus=result_data.get("consensus", ""),
             recommendation=result_data.get("recommendation", "CONSERVER"),
             confidence=result_data.get("confidence", "MOYEN"),
-            score=result_data.get("score"),
+            score_market=result_data.get("score_market"),
+            score_technical=tech_score,
             key_points=result_data.get("key_points", []),
             sources=result_data.get("sources", []),
             technical=tech_indicators,

@@ -22,7 +22,10 @@ import {
   FileSearch,
   LineChart,
   Zap,
-  Globe
+  Globe,
+  Activity,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -127,6 +130,108 @@ const Suggestions = () => {
     if (conf === 'ELEVE') return 'text-green-400';
     if (conf === 'FAIBLE') return 'text-red-400';
     return 'text-yellow-400';
+  };
+
+  const getScoreColor = (score) => {
+    if (score >= 8) return 'text-green-400 border-green-400/30 bg-green-400/10';
+    if (score >= 5) return 'text-yellow-400 border-yellow-400/30 bg-yellow-400/10';
+    return 'text-red-400 border-red-400/30 bg-red-400/10';
+  };
+
+  const ScoreBadge = ({ value, label, size = 'sm' }) => {
+    if (value == null) return null;
+    const sizeClasses = size === 'lg' 
+      ? 'w-14 h-14 text-xl' 
+      : 'w-10 h-10 text-sm';
+    return (
+      <div className={`${sizeClasses} rounded-lg border-2 flex flex-col items-center justify-center ${getScoreColor(value)}`}>
+        <span className="font-bold leading-none">{value}</span>
+        <span className="text-[8px] uppercase tracking-wider opacity-70">{label}</span>
+      </div>
+    );
+  };
+
+  const [expandedIndex, setExpandedIndex] = useState(null);
+
+  const TechnicalMiniPanel = ({ tech }) => {
+    if (!tech) return null;
+    
+    const rsiStatus = tech.rsi_14 ? (tech.rsi_14 > 70 ? 'SURACHAT' : tech.rsi_14 < 30 ? 'SURVENTE' : 'NEUTRE') : null;
+    const rsiColor = tech.rsi_14 > 70 ? 'text-red-400' : tech.rsi_14 < 30 ? 'text-green-400' : 'text-yellow-400';
+    const macdBullish = tech.macd_histogram > 0;
+
+    return (
+      <div className="bg-secondary/30 rounded-lg p-4 mt-3 space-y-3">
+        <h4 className="text-body-sm font-semibold flex items-center gap-2">
+          <Activity className="w-4 h-4 text-primary" /> Analyse Technique
+        </h4>
+        <div className="grid md:grid-cols-3 gap-4 text-body-sm">
+          {/* Moyennes Mobiles */}
+          <div className="space-y-1.5">
+            <span className="text-label text-muted-foreground block">MOYENNES MOBILES</span>
+            {tech.sma_20 && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">SMA 20</span>
+                <span className={tech.current_price > tech.sma_20 ? 'text-green-400' : 'text-red-400'}>{tech.sma_20}</span>
+              </div>
+            )}
+            {tech.sma_50 && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">SMA 50</span>
+                <span className={tech.current_price > tech.sma_50 ? 'text-green-400' : 'text-red-400'}>{tech.sma_50}</span>
+              </div>
+            )}
+            {tech.sma_200 && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">SMA 200</span>
+                <span className={tech.current_price > tech.sma_200 ? 'text-green-400' : 'text-red-400'}>{tech.sma_200}</span>
+              </div>
+            )}
+          </div>
+          {/* Oscillateurs */}
+          <div className="space-y-1.5">
+            <span className="text-label text-muted-foreground block">OSCILLATEURS</span>
+            {tech.rsi_14 != null && (
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">RSI (14)</span>
+                <div className="flex items-center gap-2">
+                  <span className={`font-semibold ${rsiColor}`}>{tech.rsi_14}</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded ${rsiColor} bg-current/10`}>{rsiStatus}</span>
+                </div>
+              </div>
+            )}
+            {tech.macd != null && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">MACD</span>
+                <span className={macdBullish ? 'text-green-400' : 'text-red-400'}>{macdBullish ? 'HAUSSIER' : 'BAISSIER'}</span>
+              </div>
+            )}
+          </div>
+          {/* Niveaux */}
+          <div className="space-y-1.5">
+            <span className="text-label text-muted-foreground block">NIVEAUX</span>
+            {tech.support && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Support</span>
+                <span className="text-green-400">{tech.support}</span>
+              </div>
+            )}
+            {tech.resistance && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Résistance</span>
+                <span className="text-red-400">{tech.resistance}</span>
+              </div>
+            )}
+            {tech.current_price && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Prix actuel</span>
+                <span className="font-semibold">{tech.current_price}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
   };
 
   if (authLoading) {
@@ -273,48 +378,63 @@ const Suggestions = () => {
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-3">
               {suggestions.suggestions.map((item, index) => (
                 <div 
                   key={index}
-                  className="flex items-center justify-between p-3 bg-secondary/50 rounded-lg hover:bg-secondary transition-colors"
+                  className="bg-secondary/50 rounded-lg hover:bg-secondary transition-colors"
                   data-testid={`suggestion-item-${index}`}
                 >
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-3 flex-wrap">
+                  <div className="flex items-center justify-between p-3">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
                       <span className="text-mono-sm text-muted-foreground w-6">#{index + 1}</span>
-                      {item.score != null && (
-                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border text-sm font-bold ${
-                          item.score >= 8 ? 'text-green-400 border-green-400/30 bg-green-400/10' :
-                          item.score >= 5 ? 'text-yellow-400 border-yellow-400/30 bg-yellow-400/10' :
-                          'text-red-400 border-red-400/30 bg-red-400/10'
-                        }`}>{item.score}</span>
+                      <ScoreBadge value={item.score_market} label="MARCHÉ" />
+                      <ScoreBadge value={item.score_technical} label="TECH." />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-body font-semibold">{item.ticker}</span>
+                          <span className="text-body-sm text-muted-foreground truncate">{item.name}</span>
+                        </div>
+                        <div className="flex items-center gap-3 mt-1">
+                          <span className={getBadgeClass(item.recommendation)}>
+                            {getRecommendationIcon(item.recommendation)}
+                            {item.recommendation?.replace('_', ' ')}
+                          </span>
+                          <span className={`text-mono-sm ${getConfidenceColor(item.confidence)}`}>
+                            {item.confidence}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 ml-4">
+                      {item.technical && (
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="w-8 h-8" 
+                          onClick={() => setExpandedIndex(expandedIndex === index ? null : index)}
+                          title="Voir l'analyse technique"
+                        >
+                          {expandedIndex === index ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        </Button>
                       )}
-                      <span className="text-body font-semibold">{item.ticker}</span>
-                      <span className="text-body-sm text-muted-foreground truncate">{item.name}</span>
+                      <Button variant="ghost" size="icon" className="w-8 h-8" onClick={() => setChartSymbol(item.ticker)} title="Voir le graphique">
+                        <LineChart className="w-4 h-4" />
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-8 text-body-sm" onClick={() => navigate(`/dashboard?ticker=${item.ticker}`)}>
+                        <Search className="w-4 h-4 mr-1" /> Analyser
+                      </Button>
+                      <Button variant="ghost" size="icon" className="w-8 h-8" onClick={() => addToWatchlist(item.ticker)}>
+                        <Star className="w-4 h-4 text-yellow-400" />
+                      </Button>
                     </div>
-                    <div className="flex items-center gap-3 mt-1.5 ml-9">
-                      <span className={getBadgeClass(item.recommendation)}>
-                        {getRecommendationIcon(item.recommendation)}
-                        {item.recommendation?.replace('_', ' ')}
-                      </span>
-                      <span className={`text-mono-sm ${getConfidenceColor(item.confidence)}`}>
-                        {item.confidence}
-                      </span>
+                  </div>
+                  <p className="text-body-sm text-muted-foreground px-3 pb-3 ml-9">{item.reason}</p>
+                  {expandedIndex === index && item.technical && (
+                    <div className="px-3 pb-3">
+                      <TechnicalMiniPanel tech={item.technical} />
                     </div>
-                    <p className="text-body-sm text-muted-foreground mt-1.5 ml-9">{item.reason}</p>
-                  </div>
-                  <div className="flex items-center gap-1 ml-4">
-                    <Button variant="ghost" size="icon" className="w-8 h-8" onClick={() => setChartSymbol(item.ticker)} title="Voir le graphique">
-                      <LineChart className="w-4 h-4" />
-                    </Button>
-                    <Button variant="ghost" size="sm" className="h-8 text-body-sm" onClick={() => navigate(`/dashboard?ticker=${item.ticker}`)}>
-                      <Search className="w-4 h-4 mr-1" /> Analyser
-                    </Button>
-                    <Button variant="ghost" size="icon" className="w-8 h-8" onClick={() => addToWatchlist(item.ticker)}>
-                      <Star className="w-4 h-4 text-yellow-400" />
-                    </Button>
-                  </div>
+                  )}
                 </div>
               ))}
             </div>

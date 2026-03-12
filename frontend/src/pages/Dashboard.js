@@ -155,6 +155,19 @@ const Dashboard = () => {
     return 'text-red-400 border-red-400/30 bg-red-400/10';
   };
 
+  const ScoreBadge = ({ value, label, size = 'lg' }) => {
+    if (value == null) return null;
+    const sizeClasses = size === 'lg' 
+      ? 'w-16 h-16 text-2xl' 
+      : 'w-12 h-12 text-lg';
+    return (
+      <div className={`${sizeClasses} rounded-xl border-2 flex flex-col items-center justify-center ${getScoreColor(value)}`}>
+        <span className="font-bold leading-none">{value}</span>
+        <span className="text-[9px] uppercase tracking-wider opacity-70">{label}</span>
+      </div>
+    );
+  };
+
   const formatDate = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   const labels = { action: 'Action', etf: 'ETF', crypto: 'Crypto', obligation: 'Obligation' };
@@ -431,13 +444,9 @@ const Dashboard = () => {
             {result && (
               <div className="card-base p-6 space-y-6" data-testid="result-card">
                 <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-4">
-                    {result.score != null && (
-                      <div className={`w-16 h-16 rounded-xl border-2 flex flex-col items-center justify-center ${getScoreColor(result.score)}`} data-testid="score-badge">
-                        <span className="text-2xl font-bold leading-none">{result.score}</span>
-                        <span className="text-[10px] uppercase tracking-wider opacity-80">/10</span>
-                      </div>
-                    )}
+                  <div className="flex items-center gap-3">
+                    <ScoreBadge value={result.score_market} label="MARCHÉ" />
+                    <ScoreBadge value={result.score_technical} label="TECH." />
                     <div>
                       <div className="flex gap-2 mb-2">
                         <span className="badge-neutral">{labels[result.asset_type]}</span>
@@ -543,13 +552,9 @@ const Dashboard = () => {
                         </div>
                       ) : (
                         <>
-                          <div className="flex items-center gap-4">
-                            {r.score != null && (
-                              <div className={`w-12 h-12 rounded-lg border-2 flex flex-col items-center justify-center ${getScoreColor(r.score)}`}>
-                                <span className="text-lg font-bold leading-none">{r.score}</span>
-                                <span className="text-[9px] uppercase tracking-wider opacity-80">/10</span>
-                              </div>
-                            )}
+                          <div className="flex items-center gap-3">
+                            <ScoreBadge value={r.score_market} label="MARCHÉ" size="sm" />
+                            {compareResults.score_technical != null && <ScoreBadge value={compareResults.score_technical} label="TECH." size="sm" />}
                             <div className="flex items-center gap-2 text-body-sm">
                               <Activity className="w-4 h-4 text-muted-foreground" />
                               <span className="text-muted-foreground">Confiance:</span>

@@ -1,0 +1,118 @@
+{
+  "summary": "Complete testing of DUAL SCORE SYSTEM feature. Backend: 9/9 pytest tests passed - all endpoints correctly return separate score_market (AI-based) and score_technical (algorithmic) fields. Frontend: Both score badges (MARCHÉ and TECH.) display correctly with color coding. Technical analysis panel (RSI, MACD, SMA, Bollinger) displays in search results and compare views. Compare 3 IA shows score_market per model + shared score_technical. Suggestions page shows both scores for each of 10 tickers.",
+
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+
+  "passed_tests": {
+    "backend": [
+      "API health endpoint - PASS",
+      "POST /api/consensus/search returns score_market (AI) and score_technical (algorithmic) - PASS (AAPL: market=7, tech=6)",
+      "POST /api/consensus/search returns technical indicators (RSI, MACD, SMA, Bollinger) - PASS",
+      "POST /api/consensus/compare returns score_market per model - PASS (NVDA: GPT=8, Gemini=9, Claude=9)",
+      "POST /api/consensus/compare returns shared score_technical - PASS (NVDA: tech=4)",
+      "POST /api/consensus/compare returns technical data at top level - PASS",
+      "POST /api/consensus/suggestions returns score_market and score_technical per ticker - PASS",
+      "POST /api/consensus/suggestions returns technical data per ticker - PASS",
+      "POST /api/consensus/watchlist/{id}/refresh returns both scores - PASS",
+      "GET /api/consensus/history returns both scores - PASS"
+    ],
+    "frontend": [
+      "Dashboard page loads correctly - PASS",
+      "Single search: MARCHÉ score badge displayed - PASS (AAPL: 7 in yellow)",
+      "Single search: TECH. score badge displayed - PASS (AAPL: 6 in yellow)",
+      "Single search: Technical panel shows RSI, MACD, SMA, Bollinger data - PASS",
+      "Compare 3 IA: Shows 3 model cards (GPT-5.2, Gemini 3, Claude) - PASS",
+      "Compare 3 IA: Each card has score_market (MARCHÉ) badge - PASS (8, 9, 9)",
+      "Compare 3 IA: Shared score_technical (TECH.) badge displayed - PASS (4)",
+      "Compare 3 IA: 'Données en direct' indicator visible - PASS",
+      "Suggestions page: 'Top Consensus Acheteur' title - PASS",
+      "Suggestions page: 'Trouver le Top 10' button - PASS",
+      "Suggestions page: 10 suggestion items returned - PASS",
+      "Suggestions page: score_market badge per ticker - PASS (#1=10, #2=9, #3=9)",
+      "Suggestions page: score_technical badge per ticker - PASS (#1=4, #2=5, #3=8)",
+      "Suggestions page: Expandable technical panel buttons present - PASS",
+      "Score color coding: green (8-10), yellow (5-7), red (1-4) - PASS"
+    ]
+  },
+
+  "test_report_links": [
+    "/app/backend/tests/test_dual_score_system.py",
+    "/app/test_reports/pytest/pytest_dual_score_results.xml"
+  ],
+
+  "action_items": [],
+
+  "critical_code_review_comments": [
+    "Dual score system properly implemented: score_market from AI analysis, score_technical from calculate_technical_score()",
+    "TechnicalIndicators Pydantic model correctly defines RSI, MACD, SMA, Bollinger, support/resistance fields",
+    "calculate_technical_score() function (line 693) computes objective score from indicators",
+    "ScoreBadge component in Dashboard.js shows value with MARCHÉ/TECH. label",
+    "ScoreBadge in Suggestions.js displays both scores per suggestion item",
+    "CompareResponse model includes shared score_technical and technical fields at top level",
+    "TechnicalPanel and TechnicalMiniPanel components display all indicator categories",
+    "data-testid attributes properly implemented for testing"
+  ],
+
+  "updated_files": [
+    "/app/backend/tests/test_dual_score_system.py"
+  ],
+
+  "success_rate": {
+    "backend": "100% (9/9 tests passed)",
+    "frontend": "100% (all UI tests passed)"
+  },
+
+  "test_credentials": {
+    "regular_user": "testuser@example.com / testpass123",
+    "admin": "consensus / 728592"
+  },
+
+  "seed_data_creation": "None - used existing test user",
+
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+
+  "context_for_next_testing_agent": "Dual score system fully functional. score_market (1-10) is AI-generated from market/fundamental analysis. score_technical (1-10) is algorithmic from RSI, MACD, SMA, Bollinger bands, etc. Both scores displayed in colored badges: green (8-10), yellow (5-7), red (1-4). Compare feature shows score_market per AI model + shared score_technical. Suggestions shows both scores for all 10 tickers with expandable technical panels. AI calls take 30-60s for single search, 90-120s for compare, 60+ seconds for suggestions.",
+
+  "feature_validation_summary": {
+    "backend_score_market_in_search": "PASS - AI-generated score from market analysis",
+    "backend_score_technical_in_search": "PASS - Algorithmic score from indicators",
+    "backend_technical_indicators_in_search": "PASS - RSI, MACD, SMA, Bollinger, etc.",
+    "backend_dual_scores_in_compare": "PASS - score_market per model, shared score_technical",
+    "backend_dual_scores_in_suggestions": "PASS - Both scores for each of 10 tickers",
+    "backend_technical_data_in_suggestions": "PASS - Technical indicators per ticker",
+    "backend_dual_scores_in_watchlist_refresh": "PASS - Both scores returned",
+    "frontend_score_market_badge": "PASS - MARCHÉ label with value",
+    "frontend_score_technical_badge": "PASS - TECH. label with value",
+    "frontend_technical_panel": "PASS - RSI, MACD, SMA, Bollinger sections",
+    "frontend_compare_3ia_dual_scores": "PASS - 3 cards with market scores + shared tech score",
+    "frontend_suggestions_dual_scores": "PASS - Both badges per suggestion item"
+  },
+
+  "sample_scores_found": {
+    "single_search_AAPL": {
+      "score_market": 7,
+      "score_technical": 6
+    },
+    "compare_NVDA": {
+      "gpt-5.2_market": 8,
+      "gemini-3-flash_market": 9,
+      "claude-sonnet-4.5_market": 9,
+      "shared_technical": 4
+    },
+    "suggestions_top_3": [
+      {"ticker": "ENVX", "score_market": 10, "score_technical": 4},
+      {"ticker": "BYRN", "score_market": 9, "score_technical": 5},
+      {"ticker": "EVTL", "score_market": 9, "score_technical": 8}
+    ]
+  }
+}
