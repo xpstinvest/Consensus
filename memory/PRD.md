@@ -72,4 +72,4 @@ Application de recherche de titres financiers avec le PLUS FORT CONSENSUS À L'A
 - **Test User**: testuser@example.com / testpass123
 
 ## Last Updated
-March 12, 2026 - Dual-Score System implementation complete
+March 12, 2026 - Dual-Score System + Mobile Responsive improvements

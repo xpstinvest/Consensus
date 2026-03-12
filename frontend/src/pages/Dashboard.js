@@ -158,12 +158,12 @@ const Dashboard = () => {
   const ScoreBadge = ({ value, label, size = 'lg' }) => {
     if (value == null) return null;
     const sizeClasses = size === 'lg' 
-      ? 'w-16 h-16 text-2xl' 
-      : 'w-12 h-12 text-lg';
+      ? 'w-12 h-12 sm:w-16 sm:h-16 text-lg sm:text-2xl' 
+      : 'w-10 h-10 sm:w-12 sm:h-12 text-base sm:text-lg';
     return (
-      <div className={`${sizeClasses} rounded-xl border-2 flex flex-col items-center justify-center ${getScoreColor(value)}`}>
+      <div className={`${sizeClasses} rounded-lg sm:rounded-xl border-2 flex flex-col items-center justify-center ${getScoreColor(value)}`}>
         <span className="font-bold leading-none">{value}</span>
-        <span className="text-[9px] uppercase tracking-wider opacity-70">{label}</span>
+        <span className="text-[7px] sm:text-[9px] uppercase tracking-wider opacity-70">{label}</span>
       </div>
     );
   };
@@ -183,8 +183,8 @@ const Dashboard = () => {
       const above = tech.current_price > sma;
       return (
         <div className="flex items-center justify-between">
-          <span className="text-body-sm text-muted-foreground">{label}</span>
-          <div className="flex items-center gap-2">
+          <span className="text-caption sm:text-body-sm text-muted-foreground">{label}</span>
+          <div className="flex items-center gap-1 sm:gap-2">
             <span className="text-mono-sm">{sma}</span>
             <span className={`text-mono-sm ${above ? 'text-green-400' : 'text-red-400'}`}>({above ? '+' : ''}{pct}%)</span>
           </div>
@@ -203,12 +203,12 @@ const Dashboard = () => {
     const volRatio = tech.volume_avg_20 ? (tech.volume_current / tech.volume_avg_20).toFixed(1) : null;
 
     return (
-      <div className="bg-secondary/30 rounded-lg p-5 space-y-4" data-testid="technical-panel">
-        <h4 className="text-body font-semibold flex items-center gap-2">
+      <div className="bg-secondary/30 rounded-lg p-3 sm:p-5 space-y-3 sm:space-y-4" data-testid="technical-panel">
+        <h4 className="text-body-sm sm:text-body font-semibold flex items-center gap-2">
           <Activity className="w-4 h-4 text-primary" /> Analyse Technique
         </h4>
-        <div className="grid md:grid-cols-3 gap-4">
-          <div className="space-y-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+          <div className="space-y-1.5 sm:space-y-2">
             <span className="text-label text-muted-foreground block">MOYENNES MOBILES</span>
             {priceVsSma(tech.sma_20, 'SMA 20')}
             {priceVsSma(tech.sma_50, 'SMA 50')}
@@ -216,18 +216,18 @@ const Dashboard = () => {
             {priceVsSma(tech.ema_12, 'EMA 12')}
             {priceVsSma(tech.ema_26, 'EMA 26')}
           </div>
-          <div className="space-y-3">
+          <div className="space-y-2 sm:space-y-3">
             <span className="text-label text-muted-foreground block">OSCILLATEURS</span>
             {tech.rsi_14 != null && (
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-body-sm text-muted-foreground">RSI (14)</span>
-                  <div className="flex items-center gap-2">
+                  <span className="text-caption sm:text-body-sm text-muted-foreground">RSI (14)</span>
+                  <div className="flex items-center gap-1 sm:gap-2">
                     <span className="text-mono-sm font-semibold">{tech.rsi_14}</span>
-                    {rsiStatus && <span className={`text-[10px] px-1.5 py-0.5 rounded border ${rsiStatus.color}`}>{rsiStatus.label}</span>}
+                    {rsiStatus && <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 rounded border ${rsiStatus.color}`}>{rsiStatus.label}</span>}
                   </div>
                 </div>
-                <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
+                <div className="w-full h-1 sm:h-1.5 bg-secondary rounded-full overflow-hidden">
                   <div className="h-full rounded-full" style={{ width: `${tech.rsi_14}%`, background: tech.rsi_14 > 70 ? '#f87171' : tech.rsi_14 < 30 ? '#4ade80' : '#facc15' }} />
                 </div>
               </div>
@@ -235,51 +235,51 @@ const Dashboard = () => {
             {tech.macd != null && (
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-body-sm text-muted-foreground">MACD</span>
+                  <span className="text-caption sm:text-body-sm text-muted-foreground">MACD</span>
                   <span className={`text-mono-sm ${macdBullish ? 'text-green-400' : 'text-red-400'}`}>{tech.macd > 0 ? '+' : ''}{tech.macd}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-body-sm text-muted-foreground">Signal</span>
+                  <span className="text-caption sm:text-body-sm text-muted-foreground">Signal</span>
                   <span className="text-mono-sm">{tech.macd_signal}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-body-sm text-muted-foreground">Histogramme</span>
-                  <span className={`text-mono-sm font-semibold ${macdBullish ? 'text-green-400' : 'text-red-400'}`}>{macdBullish ? 'HAUSSIER' : 'BAISSIER'} ({tech.macd_histogram > 0 ? '+' : ''}{tech.macd_histogram})</span>
+                  <span className="text-caption sm:text-body-sm text-muted-foreground">Hist.</span>
+                  <span className={`text-mono-sm font-semibold ${macdBullish ? 'text-green-400' : 'text-red-400'}`}>{macdBullish ? '↑' : '↓'} {tech.macd_histogram > 0 ? '+' : ''}{tech.macd_histogram}</span>
                 </div>
               </div>
             )}
           </div>
-          <div className="space-y-2">
+          <div className="space-y-1.5 sm:space-y-2">
             <span className="text-label text-muted-foreground block">NIVEAUX & VOLUME</span>
             {tech.bollinger_upper && (
               <>
                 <div className="flex items-center justify-between">
-                  <span className="text-body-sm text-muted-foreground">Bollinger Haut</span>
+                  <span className="text-caption sm:text-body-sm text-muted-foreground">Boll. Haut</span>
                   <span className="text-mono-sm">{tech.bollinger_upper}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-body-sm text-muted-foreground">Bollinger Bas</span>
+                  <span className="text-caption sm:text-body-sm text-muted-foreground">Boll. Bas</span>
                   <span className="text-mono-sm">{tech.bollinger_lower}</span>
                 </div>
               </>
             )}
             <div className="flex items-center justify-between">
-              <span className="text-body-sm text-muted-foreground">Support (20j)</span>
+              <span className="text-caption sm:text-body-sm text-muted-foreground">Support</span>
               <span className="text-mono-sm text-green-400">{tech.support}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-body-sm text-muted-foreground">Résistance (20j)</span>
+              <span className="text-caption sm:text-body-sm text-muted-foreground">Résistance</span>
               <span className="text-mono-sm text-red-400">{tech.resistance}</span>
             </div>
             {tech.atr_14 && (
               <div className="flex items-center justify-between">
-                <span className="text-body-sm text-muted-foreground">ATR (14)</span>
+                <span className="text-caption sm:text-body-sm text-muted-foreground">ATR (14)</span>
                 <span className="text-mono-sm">{tech.atr_14}</span>
               </div>
             )}
             {volRatio && (
               <div className="flex items-center justify-between">
-                <span className="text-body-sm text-muted-foreground">Volume vs Moy.</span>
+                <span className="text-caption sm:text-body-sm text-muted-foreground">Vol. vs Moy.</span>
                 <span className={`text-mono-sm font-semibold ${parseFloat(volRatio) > 1.2 ? 'text-green-400' : parseFloat(volRatio) < 0.8 ? 'text-red-400' : 'text-muted-foreground'}`}>{volRatio}x</span>
               </div>
             )}
@@ -295,38 +295,38 @@ const Dashboard = () => {
       
       {/* Header */}
       <header className="glass border-b border-border sticky top-0 z-50">
-        <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-2 sm:gap-3">
             <div className="w-8 h-8 bg-primary/15 border border-primary/30 rounded-lg flex items-center justify-center">
               <BarChart3 className="w-4 h-4 text-primary" />
             </div>
-            <span className="text-h3">Consensus<span className="text-primary">AI</span></span>
+            <span className="text-body sm:text-h3 font-semibold">Consensus<span className="text-primary">AI</span></span>
           </div>
 
           <nav className="flex items-center gap-1">
-            <Button variant="secondary" size="sm" className="h-9 px-4 bg-primary/10 border border-primary/20 text-primary text-body-sm">
-              <FileSearch className="w-4 h-4 mr-2" /> Recherche
+            <Button variant="secondary" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 bg-primary/10 border border-primary/20 text-primary text-caption sm:text-body-sm">
+              <FileSearch className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Recherche</span>
             </Button>
             <Link to="/suggestions">
-              <Button variant="ghost" size="sm" className="h-9 px-4 text-muted-foreground text-body-sm">
-                <ListOrdered className="w-4 h-4 mr-2" /> Liste
+              <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
+                <ListOrdered className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Liste</span>
               </Button>
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="sm" onClick={() => setShowHistory(!showHistory)} className="h-9 text-muted-foreground text-body-sm">
-              <History className="w-4 h-4 mr-2" /> Historique
+          <div className="flex items-center gap-1 sm:gap-3">
+            <Button variant="ghost" size="sm" onClick={() => setShowHistory(!showHistory)} className="h-8 sm:h-9 px-2 sm:px-3 text-muted-foreground text-caption sm:text-body-sm">
+              <History className="w-4 h-4 sm:mr-2" /> <span className="hidden md:inline">Historique</span>
             </Button>
-            <Button variant="ghost" size="icon" onClick={toggleTheme} className="text-muted-foreground w-9 h-9">
+            <Button variant="ghost" size="icon" onClick={toggleTheme} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </Button>
-            <div className="flex items-center gap-2 pl-3 border-l border-border">
-              <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
-                {currentUser?.picture ? <img src={currentUser.picture} alt="" className="w-8 h-8 rounded-full" /> : <User className="w-4 h-4 text-primary" />}
+            <div className="flex items-center gap-1 sm:gap-2 pl-2 sm:pl-3 border-l border-border">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 bg-primary/10 rounded-full flex items-center justify-center">
+                {currentUser?.picture ? <img src={currentUser.picture} alt="" className="w-7 h-7 sm:w-8 sm:h-8 rounded-full" /> : <User className="w-4 h-4 text-primary" />}
               </div>
-              <span className="text-body-sm hidden md:block">{currentUser?.name}</span>
-              <Button variant="ghost" size="icon" onClick={handleLogout} className="text-muted-foreground w-9 h-9">
+              <span className="text-body-sm hidden lg:block">{currentUser?.name}</span>
+              <Button variant="ghost" size="icon" onClick={handleLogout} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">
                 <LogOut className="w-4 h-4" />
               </Button>
             </div>
@@ -334,30 +334,30 @@ const Dashboard = () => {
         </div>
       </header>
 
-      <div className="max-w-6xl mx-auto px-6 py-8 relative z-10">
-        <div className="grid lg:grid-cols-3 gap-6">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-8 relative z-10">
+        <div className="grid lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Main */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
             {/* Search */}
-            <div className="card-base p-6">
+            <div className="card-base p-4 sm:p-6">
               <div className="section-header">
-                <div className="section-icon"><Search className="w-5 h-5 text-primary" /></div>
+                <div className="section-icon w-8 h-8 sm:w-10 sm:h-10"><Search className="w-4 h-4 sm:w-5 sm:h-5 text-primary" /></div>
                 <div>
-                  <h2 className="section-title">Recherche par Titre</h2>
-                  <p className="section-subtitle">Analysez un titre financier</p>
+                  <h2 className="text-body sm:text-h3 font-semibold">Recherche par Titre</h2>
+                  <p className="text-caption sm:text-body-sm text-muted-foreground">Analysez un titre financier</p>
                 </div>
               </div>
 
-              <form onSubmit={handleSearch} className="space-y-4">
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-label text-muted-foreground block mb-2">TICKER / NOM</label>
-                    <Input placeholder="AAPL, Bitcoin..." value={ticker} onChange={(e) => setTicker(e.target.value)} className="h-11" data-testid="ticker-input" />
+              <form onSubmit={handleSearch} className="space-y-3 sm:space-y-4">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                  <div className="col-span-2 sm:col-span-1">
+                    <label className="text-label text-muted-foreground block mb-1.5 sm:mb-2">TICKER / NOM</label>
+                    <Input placeholder="AAPL, Bitcoin..." value={ticker} onChange={(e) => setTicker(e.target.value)} className="h-10 sm:h-11" data-testid="ticker-input" />
                   </div>
-                  <div>
-                    <label className="text-label text-muted-foreground block mb-2">TYPE</label>
+                  <div className="col-span-2 sm:col-span-1">
+                    <label className="text-label text-muted-foreground block mb-1.5 sm:mb-2">TYPE</label>
                     <Select value={assetType} onValueChange={setAssetType}>
-                      <SelectTrigger className="h-11" data-testid="asset-type-select"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-10 sm:h-11" data-testid="asset-type-select"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="action">Action</SelectItem>
                         <SelectItem value="etf">ETF</SelectItem>
@@ -367,20 +367,20 @@ const Dashboard = () => {
                     </Select>
                   </div>
                   <div>
-                    <label className="text-label text-muted-foreground block mb-2">HORIZON</label>
+                    <label className="text-label text-muted-foreground block mb-1.5 sm:mb-2">HORIZON</label>
                     <Select value={timeframe} onValueChange={setTimeframe}>
-                      <SelectTrigger className="h-11" data-testid="timeframe-select"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-10 sm:h-11" data-testid="timeframe-select"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="court_terme">Court terme (1-3 mois)</SelectItem>
-                        <SelectItem value="moyen_terme">Moyen terme (6-12 mois)</SelectItem>
-                        <SelectItem value="long_terme">Long terme (2-5 ans)</SelectItem>
+                        <SelectItem value="court_terme">Court terme</SelectItem>
+                        <SelectItem value="moyen_terme">Moyen terme</SelectItem>
+                        <SelectItem value="long_terme">Long terme</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <div>
-                    <label className="text-label text-muted-foreground block mb-2">MODÈLE IA</label>
+                    <label className="text-label text-muted-foreground block mb-1.5 sm:mb-2">MODÈLE IA</label>
                     <Select value={model} onValueChange={setModel}>
-                      <SelectTrigger className="h-11" data-testid="model-select"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-10 sm:h-11" data-testid="model-select"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="gpt-5.2">GPT-5.2</SelectItem>
                         <SelectItem value="gemini-3-flash">Gemini 3</SelectItem>
@@ -390,16 +390,18 @@ const Dashboard = () => {
                   </div>
                 </div>
 
-                <div className="flex gap-3 pt-2">
-                  <Button type="submit" className="flex-1 h-11 bg-primary hover:bg-primary/90 glow" disabled={loading || comparing} data-testid="search-btn">
-                    {loading ? <><Loader2 className="w-5 h-5 animate-spin mr-2" /> Analyse...</> : <><Zap className="w-5 h-5 mr-2" /> Analyser</>}
+                <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 pt-2">
+                  <Button type="submit" className="flex-1 h-10 sm:h-11 bg-primary hover:bg-primary/90 glow text-body-sm sm:text-body" disabled={loading || comparing} data-testid="search-btn">
+                    {loading ? <><Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin mr-2" /> Analyse...</> : <><Zap className="w-4 h-4 sm:w-5 sm:h-5 mr-2" /> Analyser</>}
                   </Button>
-                  <Button type="button" variant="outline" className="h-11 px-4" onClick={handleCompare} disabled={!ticker.trim() || loading || comparing} data-testid="compare-btn">
-                    {comparing ? <Loader2 className="w-5 h-5 animate-spin" /> : <><GitCompare className="w-5 h-5 mr-2" /> Comparer 3 IA</>}
-                  </Button>
-                  <Button type="button" variant="outline" className="h-11 w-11 p-0" onClick={addToWatchlist} disabled={!ticker.trim()} data-testid="add-watchlist-btn">
-                    <Star className="w-5 h-5 text-yellow-400" />
-                  </Button>
+                  <div className="flex gap-2 sm:gap-3">
+                    <Button type="button" variant="outline" className="flex-1 sm:flex-none h-10 sm:h-11 px-3 sm:px-4 text-body-sm" onClick={handleCompare} disabled={!ticker.trim() || loading || comparing} data-testid="compare-btn">
+                      {comparing ? <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" /> : <><GitCompare className="w-4 h-4 sm:w-5 sm:h-5 mr-1 sm:mr-2" /> <span className="hidden xs:inline">Comparer</span> 3 IA</>}
+                    </Button>
+                    <Button type="button" variant="outline" className="h-10 sm:h-11 w-10 sm:w-11 p-0" onClick={addToWatchlist} disabled={!ticker.trim()} data-testid="add-watchlist-btn">
+                      <Star className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-400" />
+                    </Button>
+                  </div>
                 </div>
               </form>
             </div>
@@ -442,57 +444,57 @@ const Dashboard = () => {
 
             {/* Results */}
             {result && (
-              <div className="card-base p-6 space-y-6" data-testid="result-card">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
+              <div className="card-base p-4 sm:p-6 space-y-4 sm:space-y-6" data-testid="result-card">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                  <div className="flex items-center gap-2 sm:gap-3">
                     <ScoreBadge value={result.score_market} label="MARCHÉ" />
                     <ScoreBadge value={result.score_technical} label="TECH." />
                     <div>
-                      <div className="flex gap-2 mb-2">
-                        <span className="badge-neutral">{labels[result.asset_type]}</span>
-                        <span className="badge-neutral">{timeLabels[result.timeframe]}</span>
+                      <div className="flex gap-1.5 sm:gap-2 mb-1 sm:mb-2 flex-wrap">
+                        <span className="badge-neutral text-[10px] sm:text-mono-sm">{labels[result.asset_type]}</span>
+                        <span className="badge-neutral text-[10px] sm:text-mono-sm">{timeLabels[result.timeframe]}</span>
                       </div>
-                      <h3 className="text-h1">{result.ticker}</h3>
+                      <h3 className="text-h2 sm:text-h1">{result.ticker}</h3>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <Button variant="outline" size="sm" onClick={() => setChartSymbol(result.ticker)} className="h-9" data-testid="view-chart-btn">
-                      <LineChart className="w-4 h-4 mr-2" /> Graphique
+                  <div className="flex items-center gap-2 sm:gap-3">
+                    <Button variant="outline" size="sm" onClick={() => setChartSymbol(result.ticker)} className="h-8 sm:h-9 text-caption sm:text-body-sm" data-testid="view-chart-btn">
+                      <LineChart className="w-4 h-4 mr-1 sm:mr-2" /> <span className="hidden xs:inline">Graphique</span>
                     </Button>
-                    <span className={getBadgeClass(result.recommendation)}>{getIcon(result.recommendation)} {result.recommendation?.replace('_', ' ')}</span>
+                    <span className={`${getBadgeClass(result.recommendation)} text-[10px] sm:text-mono-sm`}>{getIcon(result.recommendation)} {result.recommendation?.replace('_', ' ')}</span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-6 text-body-sm">
-                  <div className="flex items-center gap-2">
-                    <Activity className="w-4 h-4 text-muted-foreground" />
+                <div className="flex flex-wrap items-center gap-3 sm:gap-6 text-caption sm:text-body-sm">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <Activity className="w-3 h-3 sm:w-4 sm:h-4 text-muted-foreground" />
                     <span className="text-muted-foreground">Confiance:</span>
                     <span className={`font-semibold ${getConfColor(result.confidence)}`}>{result.confidence}</span>
                   </div>
-                  <div className="flex items-center gap-2 text-muted-foreground">
-                    <Brain className="w-4 h-4" /> <span className="text-mono-sm">{result.model}</span>
+                  <div className="flex items-center gap-1.5 sm:gap-2 text-muted-foreground">
+                    <Brain className="w-3 h-3 sm:w-4 sm:h-4" /> <span className="text-mono-sm">{result.model}</span>
                   </div>
-                  <div className="flex items-center gap-1.5 text-green-400">
-                    <Globe className="w-4 h-4" /> <span className="text-mono-sm">Données en direct</span>
+                  <div className="flex items-center gap-1 sm:gap-1.5 text-green-400">
+                    <Globe className="w-3 h-3 sm:w-4 sm:h-4" /> <span className="text-mono-sm hidden xs:inline">Données en direct</span><span className="text-mono-sm xs:hidden">Live</span>
                   </div>
-                  <div className="flex items-center gap-2 text-muted-foreground">
-                    <Clock className="w-4 h-4" /> <span className="text-mono-sm">{formatDate(result.created_at)}</span>
+                  <div className="flex items-center gap-1.5 sm:gap-2 text-muted-foreground">
+                    <Clock className="w-3 h-3 sm:w-4 sm:h-4" /> <span className="text-mono-sm">{formatDate(result.created_at)}</span>
                   </div>
                 </div>
 
-                <div className="bg-secondary/50 rounded-lg p-4">
-                  <h4 className="text-body font-semibold mb-3">Analyse du Consensus</h4>
-                  <p className="text-body-sm text-muted-foreground whitespace-pre-wrap">{result.consensus}</p>
+                <div className="bg-secondary/50 rounded-lg p-3 sm:p-4">
+                  <h4 className="text-body-sm sm:text-body font-semibold mb-2 sm:mb-3">Analyse du Consensus</h4>
+                  <p className="text-caption sm:text-body-sm text-muted-foreground whitespace-pre-wrap">{result.consensus}</p>
                 </div>
 
                 {result.key_points?.length > 0 && (
                   <div>
-                    <h4 className="text-body font-semibold mb-3">Points Clés</h4>
-                    <ul className="space-y-2">
+                    <h4 className="text-body-sm sm:text-body font-semibold mb-2 sm:mb-3">Points Clés</h4>
+                    <ul className="space-y-1.5 sm:space-y-2">
                       {result.key_points.map((p, i) => (
-                        <li key={i} className="flex items-start gap-3">
-                          <ChevronRight className="w-4 h-4 text-primary mt-0.5" />
-                          <span className="text-body-sm text-muted-foreground">{p}</span>
+                        <li key={i} className="flex items-start gap-2 sm:gap-3">
+                          <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4 text-primary mt-0.5 flex-shrink-0" />
+                          <span className="text-caption sm:text-body-sm text-muted-foreground">{p}</span>
                         </li>
                       ))}
                     </ul>
@@ -501,10 +503,10 @@ const Dashboard = () => {
 
                 {result.sources?.length > 0 && (
                   <div>
-                    <h4 className="text-body font-semibold mb-3">Sources</h4>
-                    <div className="flex flex-wrap gap-2">
+                    <h4 className="text-body-sm sm:text-body font-semibold mb-2 sm:mb-3">Sources</h4>
+                    <div className="flex flex-wrap gap-1.5 sm:gap-2">
                       {result.sources.map((s, i) => (
-                        <span key={i} className="badge-neutral"><ExternalLink className="w-3 h-3" /> {s}</span>
+                        <span key={i} className="badge-neutral text-[10px] sm:text-mono-sm"><ExternalLink className="w-3 h-3" /> {s}</span>
                       ))}
                     </div>
                   </div>
@@ -517,63 +519,62 @@ const Dashboard = () => {
 
             {/* Compare Results */}
             {compareResults && (
-              <div className="space-y-6" data-testid="compare-results">
-                <div className="card-base p-6">
-                  <div className="section-header">
-                    <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-blue-500/10 border border-blue-500/20">
-                      <GitCompare className="w-5 h-5 text-blue-400" />
+              <div className="space-y-4 sm:space-y-6" data-testid="compare-results">
+                <div className="card-base p-4 sm:p-6">
+                  <div className="section-header flex-wrap gap-2">
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center bg-blue-500/10 border border-blue-500/20">
+                      <GitCompare className="w-4 h-4 sm:w-5 sm:h-5 text-blue-400" />
                     </div>
-                    <div>
-                      <h2 className="section-title">Comparaison — {compareResults.ticker}</h2>
-                      <p className="section-subtitle flex items-center gap-2">{labels[compareResults.asset_type]} • {timeLabels[compareResults.timeframe]} • 3 modèles <span className="inline-flex items-center gap-1 text-green-400"><Globe className="w-3 h-3" /> Données en direct</span></p>
+                    <div className="flex-1 min-w-0">
+                      <h2 className="text-body sm:text-h3 font-semibold">Comparaison — {compareResults.ticker}</h2>
+                      <p className="text-caption sm:text-body-sm text-muted-foreground flex items-center gap-1 sm:gap-2 flex-wrap">{labels[compareResults.asset_type]} • {timeLabels[compareResults.timeframe]} • 3 IA <span className="inline-flex items-center gap-1 text-green-400"><Globe className="w-3 h-3" /> Live</span></p>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => setChartSymbol(compareResults.ticker)} className="ml-auto h-9" data-testid="compare-chart-btn">
-                      <LineChart className="w-4 h-4 mr-2" /> Graphique
+                    <Button variant="outline" size="sm" onClick={() => setChartSymbol(compareResults.ticker)} className="h-8 sm:h-9 text-caption sm:text-body-sm" data-testid="compare-chart-btn">
+                      <LineChart className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Graphique</span>
                     </Button>
                   </div>
                 </div>
 
-                <div className="grid md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
                   {compareResults.results.map((r, i) => (
-                    <div key={i} className="card-base p-5 space-y-4" data-testid={`compare-card-${r.model}`}>
+                    <div key={i} className="card-base p-3 sm:p-5 space-y-3 sm:space-y-4" data-testid={`compare-card-${r.model}`}>
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 sm:gap-2">
                           <Brain className="w-4 h-4 text-primary" />
-                          <span className="text-body font-semibold">{MODEL_LABELS[r.model] || r.model}</span>
+                          <span className="text-body-sm sm:text-body font-semibold">{MODEL_LABELS[r.model] || r.model}</span>
                         </div>
-                        <span className={getBadgeClass(r.recommendation)}>
+                        <span className={`${getBadgeClass(r.recommendation)} text-[10px] sm:text-mono-sm`}>
                           {getIcon(r.recommendation)} {r.recommendation?.replace('_', ' ')}
                         </span>
                       </div>
 
                       {r.error ? (
-                        <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3">
-                          <p className="text-body-sm text-red-400">Erreur: {r.error}</p>
+                        <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-2 sm:p-3">
+                          <p className="text-caption sm:text-body-sm text-red-400">Erreur: {r.error}</p>
                         </div>
                       ) : (
                         <>
-                          <div className="flex items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                             <ScoreBadge value={r.score_market} label="MARCHÉ" size="sm" />
                             {compareResults.score_technical != null && <ScoreBadge value={compareResults.score_technical} label="TECH." size="sm" />}
-                            <div className="flex items-center gap-2 text-body-sm">
-                              <Activity className="w-4 h-4 text-muted-foreground" />
-                              <span className="text-muted-foreground">Confiance:</span>
+                            <div className="flex items-center gap-1.5 sm:gap-2 text-caption sm:text-body-sm">
+                              <Activity className="w-3 h-3 sm:w-4 sm:h-4 text-muted-foreground" />
                               <span className={`font-semibold ${getConfColor(r.confidence)}`}>{r.confidence}</span>
                             </div>
                           </div>
 
-                          <div className="bg-secondary/50 rounded-lg p-3">
-                            <p className="text-body-sm text-muted-foreground whitespace-pre-wrap">{r.consensus}</p>
+                          <div className="bg-secondary/50 rounded-lg p-2 sm:p-3">
+                            <p className="text-caption sm:text-body-sm text-muted-foreground whitespace-pre-wrap line-clamp-4 sm:line-clamp-none">{r.consensus}</p>
                           </div>
 
                           {r.key_points?.length > 0 && (
                             <div>
-                              <h4 className="text-caption text-muted-foreground mb-2">Points Clés</h4>
+                              <h4 className="text-label text-muted-foreground mb-1.5 sm:mb-2">Points Clés</h4>
                               <ul className="space-y-1">
-                                {r.key_points.map((p, j) => (
-                                  <li key={j} className="flex items-start gap-2">
+                                {r.key_points.slice(0, 3).map((p, j) => (
+                                  <li key={j} className="flex items-start gap-1.5 sm:gap-2">
                                     <ChevronRight className="w-3 h-3 text-primary mt-0.5 flex-shrink-0" />
-                                    <span className="text-body-sm text-muted-foreground">{p}</span>
+                                    <span className="text-caption sm:text-body-sm text-muted-foreground line-clamp-2">{p}</span>
                                   </li>
                                 ))}
                               </ul>
@@ -582,8 +583,8 @@ const Dashboard = () => {
 
                           {r.sources?.length > 0 && (
                             <div className="flex flex-wrap gap-1">
-                              {r.sources.map((s, j) => (
-                                <span key={j} className="text-mono-sm text-muted-foreground bg-secondary/50 px-2 py-0.5 rounded">{s}</span>
+                              {r.sources.slice(0, 2).map((s, j) => (
+                                <span key={j} className="text-[10px] sm:text-mono-sm text-muted-foreground bg-secondary/50 px-1.5 sm:px-2 py-0.5 rounded">{s}</span>
                               ))}
                             </div>
                           )}
