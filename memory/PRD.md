@@ -1,41 +1,40 @@
 # Consensus AI - Product Requirements Document
 
 ## Problem Statement
-Application de generation de consensus financiers utilisant l'IA pour rechercher en direct sur le web les consensus les plus pertinents.
+Application de recherche de titres financiers avec le PLUS FORT CONSENSUS À L'ACHAT, utilisant 3 modèles IA (GPT-5.2, Gemini 3, Claude) avec données de marché en temps réel.
 
 ## Architecture
-- **Frontend**: React with Shadcn/UI, Tailwind CSS
-- **Backend**: FastAPI with MongoDB
+- **Frontend**: React, Shadcn/UI, Tailwind CSS
+- **Backend**: FastAPI, MongoDB
 - **Auth**: JWT + Emergent Google OAuth
 - **LLM**: emergentintegrations (EMERGENT_LLM_KEY)
-- **Financial Data**: yfinance (real-time prices, metrics, news)
-- **Web Search**: duckduckgo-search (live web articles)
+- **Live Data**: yfinance (prix, métriques, news) + duckduckgo-search (articles web)
 
-## What's Been Implemented
+## Implemented Features
 
-### v1.0-1.2 - Core, Watchlist, Charts, Admin
-- [x] All core features, watchlist, stock chart popup, admin panel
+### Core (v1.0-1.2)
+- [x] Auth (JWT + Google OAuth), Admin panel, Dashboard, Suggestions, Watchlist, Stock chart popup
 
-### v1.3 - UI Redesign & Uniformity (March 11, 2026)
-- [x] Uniform dark/light design system across all pages
+### UI Redesign (v1.3 - March 11)
+- [x] Dark/light theme, uniform design system
 
-### v1.4 - AI Model Comparison (March 11, 2026)
+### AI Comparison (v1.4 - March 11)
 - [x] "Comparer 3 IA" - parallel GPT-5.2, Gemini 3, Claude in 3-column grid
 
-### v1.5 - Live Web Search & Market Data (March 11, 2026)
-- [x] yfinance: real-time price, P/E, analyst recs, moving averages, news
-- [x] DuckDuckGo: recent articles and analyst opinions
-- [x] Applied to ALL endpoints: search, compare, suggestions, watchlist refresh
-- [x] Suggestions: fetches major index data + market trend web searches
-- [x] "Données en direct" green badge on all result views
+### Live Web Search (v1.5 - March 11)
+- [x] yfinance + DuckDuckGo live data injected into all AI prompts
+- [x] "Données en direct" badge on results
 
-## Prioritized Backlog
+### Buy Consensus Scoring (v1.6 - March 12)
+- [x] All AI prompts reoriented to evaluate STRENGTH OF BUY CONSENSUS
+- [x] Score 1-10 returned on all endpoints (search, compare, suggestions, history, watchlist refresh)
+- [x] Color-coded score badge: green (8-10 strong buy), yellow (5-7 moderate), red (1-4 weak)
+- [x] Suggestions ranked by strongest buy consensus (highest score first)
+- [x] Title: "Top Consensus Acheteur", Button: "Trouver le Top 10"
 
-### P1 (High)
-- [ ] Export results to PDF/CSV
+## Backlog
+- [ ] Export PDF/CSV
 - [ ] Price alerts
-
-### P2 (Medium)
 - [ ] Portfolio tracking
 - [ ] Historical consensus trends
 - [ ] User preferences / caching
