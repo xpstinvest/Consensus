@@ -149,6 +149,12 @@ const Dashboard = () => {
     return 'text-yellow-400';
   };
 
+  const getScoreColor = (score) => {
+    if (score >= 8) return 'text-green-400 border-green-400/30 bg-green-400/10';
+    if (score >= 5) return 'text-yellow-400 border-yellow-400/30 bg-yellow-400/10';
+    return 'text-red-400 border-red-400/30 bg-red-400/10';
+  };
+
   const formatDate = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   const labels = { action: 'Action', etf: 'ETF', crypto: 'Crypto', obligation: 'Obligation' };
@@ -312,12 +318,20 @@ const Dashboard = () => {
             {result && (
               <div className="card-base p-6 space-y-6" data-testid="result-card">
                 <div className="flex items-start justify-between">
-                  <div>
-                    <div className="flex gap-2 mb-2">
-                      <span className="badge-neutral">{labels[result.asset_type]}</span>
-                      <span className="badge-neutral">{timeLabels[result.timeframe]}</span>
+                  <div className="flex items-center gap-4">
+                    {result.score != null && (
+                      <div className={`w-16 h-16 rounded-xl border-2 flex flex-col items-center justify-center ${getScoreColor(result.score)}`} data-testid="score-badge">
+                        <span className="text-2xl font-bold leading-none">{result.score}</span>
+                        <span className="text-[10px] uppercase tracking-wider opacity-80">/10</span>
+                      </div>
+                    )}
+                    <div>
+                      <div className="flex gap-2 mb-2">
+                        <span className="badge-neutral">{labels[result.asset_type]}</span>
+                        <span className="badge-neutral">{timeLabels[result.timeframe]}</span>
+                      </div>
+                      <h3 className="text-h1">{result.ticker}</h3>
                     </div>
-                    <h3 className="text-h1">{result.ticker}</h3>
                   </div>
                   <div className="flex items-center gap-3">
                     <Button variant="outline" size="sm" onClick={() => setChartSymbol(result.ticker)} className="h-9" data-testid="view-chart-btn">
@@ -413,10 +427,18 @@ const Dashboard = () => {
                         </div>
                       ) : (
                         <>
-                          <div className="flex items-center gap-2 text-body-sm">
-                            <Activity className="w-4 h-4 text-muted-foreground" />
-                            <span className="text-muted-foreground">Confiance:</span>
-                            <span className={`font-semibold ${getConfColor(r.confidence)}`}>{r.confidence}</span>
+                          <div className="flex items-center gap-4">
+                            {r.score != null && (
+                              <div className={`w-12 h-12 rounded-lg border-2 flex flex-col items-center justify-center ${getScoreColor(r.score)}`}>
+                                <span className="text-lg font-bold leading-none">{r.score}</span>
+                                <span className="text-[9px] uppercase tracking-wider opacity-80">/10</span>
+                              </div>
+                            )}
+                            <div className="flex items-center gap-2 text-body-sm">
+                              <Activity className="w-4 h-4 text-muted-foreground" />
+                              <span className="text-muted-foreground">Confiance:</span>
+                              <span className={`font-semibold ${getConfColor(r.confidence)}`}>{r.confidence}</span>
+                            </div>
                           </div>
 
                           <div className="bg-secondary/50 rounded-lg p-3">

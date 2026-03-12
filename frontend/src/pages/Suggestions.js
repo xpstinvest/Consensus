@@ -189,8 +189,8 @@ const Suggestions = () => {
           <div className="section-header">
             <div className="section-icon"><ListOrdered className="w-5 h-5 text-primary" /></div>
             <div>
-              <h2 className="section-title">Liste de Titres</h2>
-              <p className="section-subtitle">Générez une sélection de 10 titres recommandés</p>
+              <h2 className="section-title">Top Consensus Acheteur</h2>
+              <p className="section-subtitle">Trouvez les 10 titres avec le plus fort consensus à l'achat</p>
             </div>
           </div>
 
@@ -246,7 +246,7 @@ const Suggestions = () => {
             {loading ? (
               <><Loader2 className="w-5 h-5 animate-spin mr-2" /> Génération...</>
             ) : (
-              <><Zap className="w-5 h-5 mr-2" /> Générer 10 Titres</>
+              <><Zap className="w-5 h-5 mr-2" /> Trouver le Top 10</>
             )}
           </Button>
         </div>
@@ -283,6 +283,13 @@ const Suggestions = () => {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-3 flex-wrap">
                       <span className="text-mono-sm text-muted-foreground w-6">#{index + 1}</span>
+                      {item.score != null && (
+                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border text-sm font-bold ${
+                          item.score >= 8 ? 'text-green-400 border-green-400/30 bg-green-400/10' :
+                          item.score >= 5 ? 'text-yellow-400 border-yellow-400/30 bg-yellow-400/10' :
+                          'text-red-400 border-red-400/30 bg-red-400/10'
+                        }`}>{item.score}</span>
+                      )}
                       <span className="text-body font-semibold">{item.ticker}</span>
                       <span className="text-body-sm text-muted-foreground truncate">{item.name}</span>
                     </div>

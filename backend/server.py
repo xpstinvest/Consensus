@@ -90,6 +90,7 @@ class ConsensusResult(BaseModel):
     consensus: str
     recommendation: str
     confidence: str
+    score: Optional[int] = None
     key_points: List[str]
     sources: List[str]
     created_at: datetime
@@ -102,6 +103,7 @@ class SearchHistoryItem(BaseModel):
     model: str
     recommendation: str
     confidence: str
+    score: Optional[int] = None
     created_at: datetime
 
 class WatchlistItem(BaseModel):
@@ -130,6 +132,7 @@ class SuggestedTicker(BaseModel):
     name: str
     recommendation: str
     confidence: str
+    score: Optional[int] = None
     reason: str
 
 class SuggestionsResponse(BaseModel):
@@ -151,6 +154,7 @@ class CompareModelResult(BaseModel):
     consensus: str
     recommendation: str
     confidence: str
+    score: Optional[int] = None
     key_points: List[str]
     sources: List[str]
     error: Optional[str] = None
@@ -722,26 +726,33 @@ async def search_consensus(
     
     provider, model_name = model_configs.get(consensus_request.model, ("openai", "gpt-5.2"))
     
-    system_prompt = """Tu es un analyste financier expert. Tu dois fournir un consensus d'investissement basé sur les DONNÉES DE MARCHÉ EN TEMPS RÉEL et les RÉSULTATS DE RECHERCHE WEB qui te sont fournis.
+    system_prompt = """Tu es un analyste financier expert spécialisé dans l'évaluation de la FORCE DU CONSENSUS ACHETEUR sur les titres financiers.
 
-IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies ci-dessous, pas sur tes connaissances antérieures. Cite les sources et les chiffres exacts.
+Ton objectif : déterminer à quel point le consensus de marché est favorable à l'ACHAT de ce titre, en te basant UNIQUEMENT sur les DONNÉES DE MARCHÉ EN TEMPS RÉEL et les RÉSULTATS DE RECHERCHE WEB fournis.
 
-Ton analyse doit inclure:
-1. Un consensus global (Acheter Fort / Acheter / Conserver / Vendre / Vendre Fort)
-2. Un niveau de confiance (Élevé / Moyen / Faible)
-3. Les points clés qui soutiennent cette recommandation (4-6 points)
-4. Les sources d'information principales consultées
+Tu dois évaluer la FORCE DU CONSENSUS ACHETEUR sur une échelle :
+- ACHETER_FORT : Consensus très fort à l'achat (analystes majoritairement "strong buy", prix bien sous l'objectif, momentum positif, actualités favorables)
+- ACHETER : Consensus favorable à l'achat (majorité d'analystes positifs, potentiel de hausse)
+- CONSERVER : Consensus neutre, pas de signal d'achat clair
+- VENDRE : Consensus défavorable, signaux négatifs dominants
+- VENDRE_FORT : Consensus très négatif, risques majeurs identifiés
 
-Réponds en JSON avec la structure suivante:
+Le SCORE DE CONSENSUS (1-10) mesure la force du signal d'achat :
+- 8-10 (ELEVE) : Fort consensus acheteur — analystes unanimes, prix sous objectif >15%, tendance haussière claire
+- 5-7 (MOYEN) : Consensus modéré — signaux mixtes, potentiel limité ou incertain
+- 1-4 (FAIBLE) : Faible consensus acheteur — peu de signaux positifs, risques élevés
+
+Réponds en JSON :
 {
-    "consensus": "Ton analyse détaillée du consensus de marché basée sur les données en temps réel",
+    "consensus": "Analyse détaillée de la force du consensus acheteur avec données chiffrées",
     "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
     "confidence": "ELEVE | MOYEN | FAIBLE",
+    "score": 8,
     "key_points": ["point 1 avec données chiffrées", "point 2", "point 3", "point 4"],
     "sources": ["source 1", "source 2", "source 3"]
 }
 
-Sois précis, factuel et basé sur les données fournies."""
+IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies. Le champ 'score' est un entier de 1 à 10."""
 
     # Fetch live context
     live_context = await fetch_live_context(consensus_request.ticker, consensus_request.asset_type)
@@ -752,7 +763,7 @@ Sois précis, factuel et basé sur les données fournies."""
         system_message=system_prompt
     ).with_model(provider, model_name)
     
-    user_prompt = f"""Analyse le titre financier suivant et fournis un consensus d'investissement:
+    user_prompt = f"""Évalue la FORCE DU CONSENSUS ACHETEUR pour ce titre :
 
 - Ticker/Nom: {consensus_request.ticker}
 - Type d'actif: {asset_labels.get(consensus_request.asset_type, consensus_request.asset_type)}
@@ -760,7 +771,7 @@ Sois précis, factuel et basé sur les données fournies."""
 
 {live_context}
 
-Base ton analyse sur les données de marché en temps réel et les résultats de recherche web ci-dessus. Fournis ton consensus détaillé."""
+Analyse les données ci-dessus et détermine : est-ce que ce titre a un FORT consensus à l'achat ? Attribue un score de 1 à 10 et justifie avec les données réelles."""
 
     try:
         user_message = UserMessage(text=user_prompt)
@@ -797,6 +808,7 @@ Base ton analyse sur les données de marché en temps réel et les résultats de
             "consensus": result_data.get("consensus", ""),
             "recommendation": result_data.get("recommendation", "CONSERVER"),
             "confidence": result_data.get("confidence", "MOYEN"),
+            "score": result_data.get("score"),
             "key_points": result_data.get("key_points", []),
             "sources": result_data.get("sources", []),
             "created_at": datetime.now(timezone.utc).isoformat()
@@ -813,6 +825,7 @@ Base ton analyse sur les données de marché en temps réel et les résultats de
             consensus=result_data.get("consensus", ""),
             recommendation=result_data.get("recommendation", "CONSERVER"),
             confidence=result_data.get("confidence", "MOYEN"),
+            score=result_data.get("score"),
             key_points=result_data.get("key_points", []),
             sources=result_data.get("sources", []),
             created_at=datetime.now(timezone.utc)
@@ -858,29 +871,37 @@ async def generate_suggestions(
     
     provider, model_name = model_configs.get(request.model, ("openai", "gpt-5.2"))
     
-    system_prompt = """Tu es un analyste financier expert. Tu dois générer une liste de 10 titres financiers recommandés selon les critères donnés et les DONNÉES DE MARCHÉ EN TEMPS RÉEL fournies.
+    system_prompt = """Tu es un analyste financier expert. Ton objectif : trouver les 10 titres financiers qui ont le PLUS FORT CONSENSUS À L'ACHAT en ce moment, basé sur les DONNÉES DE MARCHÉ EN TEMPS RÉEL fournies.
 
-IMPORTANT: Base tes recommandations sur les données réelles fournies (indices de marché, tendances actuelles, articles récents). Ne recommande que des titres pertinents et actuels.
+CRITÈRES DE SÉLECTION (par ordre d'importance) :
+1. Recommandation analystes majoritaire à "buy" ou "strong buy"
+2. Prix actuel significativement sous l'objectif de prix moyen des analystes
+3. Momentum technique positif (prix > moyennes mobiles)
+4. Actualités/catalyseurs récents positifs
+5. Volume d'échanges élevé confirmant l'intérêt acheteur
 
-Pour chaque titre, fournis:
-- Le ticker/symbole exact
-- Le nom complet
-- Ta recommandation (ACHETER_FORT, ACHETER, CONSERVER, VENDRE, VENDRE_FORT)
-- Le niveau de confiance (ELEVE, MOYEN, FAIBLE)
-- Une courte raison basée sur des données réelles (1-2 phrases)
+Pour chaque titre, attribue un SCORE D'ACHAT de 1 à 10 :
+- 8-10 : Très fort consensus acheteur
+- 5-7 : Consensus acheteur modéré
+- 1-4 : Faible consensus acheteur
 
-Réponds UNIQUEMENT en JSON avec cette structure exacte:
+CLASSE LES TITRES DU PLUS FORT AU PLUS FAIBLE SCORE D'ACHAT.
+
+Réponds UNIQUEMENT en JSON :
 {
     "suggestions": [
         {
             "ticker": "AAPL",
             "name": "Apple Inc.",
-            "recommendation": "ACHETER",
+            "recommendation": "ACHETER_FORT",
             "confidence": "ELEVE",
-            "reason": "Croissance solide des services et prix actuel sous l'objectif analystes."
+            "score": 9,
+            "reason": "Consensus analystes 'strong buy', prix 15% sous objectif, momentum positif."
         }
     ]
-}"""
+}
+
+IMPORTANT: Base tes recommandations sur les données réelles fournies. Ne recommande que des titres avec un vrai signal d'achat."""
 
     # Fetch live market context
     live_context = await fetch_market_context(request.asset_type, request.regulation, request.horizon)
@@ -891,16 +912,15 @@ Réponds UNIQUEMENT en JSON avec cette structure exacte:
         system_message=system_prompt
     ).with_model(provider, model_name)
     
-    user_prompt = f"""Génère une liste de 10 {asset_labels.get(request.asset_type, request.asset_type)} recommandés.
+    user_prompt = f"""Trouve les 10 titres avec le PLUS FORT CONSENSUS À L'ACHAT selon ces critères :
 
-Critères:
 - Type d'actif: {asset_labels.get(request.asset_type, request.asset_type)}
 - Régulation/Marché: {regulation_labels.get(request.regulation, request.regulation)}
 - Horizon d'investissement: {horizon_labels.get(request.horizon, request.horizon)}
 
 {live_context}
 
-Base tes recommandations sur les données de marché en temps réel et les résultats de recherche web ci-dessus. Fournis des titres diversifiés avec différents niveaux de risque. Assure-toi que les titres correspondent bien à la régulation demandée ({request.regulation.upper()})."""
+Base-toi sur les données de marché et les articles web ci-dessus. Classe les titres du PLUS FORT au PLUS FAIBLE consensus acheteur, avec un score de 1 à 10 pour chacun. Ne recommande que des titres avec un vrai signal d'achat ({request.regulation.upper()})."""
 
     try:
         user_message = UserMessage(text=user_prompt)
@@ -922,6 +942,7 @@ Base tes recommandations sur les données de marché en temps réel et les résu
                 name=item.get("name", "Unknown"),
                 recommendation=item.get("recommendation", "CONSERVER"),
                 confidence=item.get("confidence", "MOYEN"),
+                score=item.get("score"),
                 reason=item.get("reason", "")
             ))
         
@@ -982,18 +1003,26 @@ async def _call_single_model(model_key: str, ticker: str, asset_type: str, timef
 
     provider, model_name = model_configs.get(model_key, ("openai", "gpt-5.2"))
 
-    system_prompt = """Tu es un analyste financier expert. Fournis un consensus d'investissement basé sur les DONNÉES DE MARCHÉ EN TEMPS RÉEL et les RÉSULTATS DE RECHERCHE WEB fournis.
+    system_prompt = """Tu es un analyste financier expert spécialisé dans l'évaluation de la FORCE DU CONSENSUS ACHETEUR.
 
-IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies, pas sur tes connaissances antérieures. Cite les sources et les chiffres.
+Ton objectif : déterminer à quel point le consensus de marché est favorable à l'ACHAT de ce titre.
 
-Réponds en JSON:
+Le SCORE DE CONSENSUS (1-10) mesure la force du signal d'achat :
+- 8-10 (ELEVE) : Fort consensus acheteur
+- 5-7 (MOYEN) : Consensus modéré
+- 1-4 (FAIBLE) : Faible consensus acheteur
+
+Réponds en JSON :
 {
-    "consensus": "Ton analyse (3-5 phrases avec données chiffrées)",
+    "consensus": "Analyse de la force du consensus acheteur (3-5 phrases avec données chiffrées)",
     "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
     "confidence": "ELEVE | MOYEN | FAIBLE",
+    "score": 8,
     "key_points": ["point 1", "point 2", "point 3"],
     "sources": ["source 1", "source 2"]
-}"""
+}
+
+IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies."""
 
     try:
         chat = LlmChat(
@@ -1002,14 +1031,14 @@ Réponds en JSON:
             system_message=system_prompt
         ).with_model(provider, model_name)
 
-        user_prompt = f"""Analyse rapide du titre financier:
+        user_prompt = f"""Évalue la FORCE DU CONSENSUS ACHETEUR pour ce titre :
 - Ticker: {ticker}
 - Type: {asset_labels.get(asset_type, asset_type)}
 - Horizon: {timeframe_labels.get(timeframe, timeframe)}
 
 {live_context}
 
-Base ton analyse sur les données de marché en temps réel et les résultats de recherche web ci-dessus. Fournis ton consensus."""
+Est-ce que ce titre a un FORT consensus à l'achat ? Score de 1 à 10 avec justification basée sur les données réelles."""
 
         response_text = await chat.send_message(UserMessage(text=user_prompt))
 
@@ -1030,6 +1059,7 @@ Base ton analyse sur les données de marché en temps réel et les résultats de
             consensus=result_data.get("consensus", ""),
             recommendation=result_data.get("recommendation", "CONSERVER"),
             confidence=result_data.get("confidence", "MOYEN"),
+            score=result_data.get("score"),
             key_points=result_data.get("key_points", []),
             sources=result_data.get("sources", [])
         )
@@ -1040,6 +1070,7 @@ Base ton analyse sur les données de marché en temps réel et les résultats de
             consensus="",
             recommendation="CONSERVER",
             confidence="MOYEN",
+            score=None,
             key_points=[],
             sources=[],
             error=str(e)
@@ -1076,6 +1107,7 @@ async def compare_models(
                 "consensus": r.consensus,
                 "recommendation": r.recommendation,
                 "confidence": r.confidence,
+                "score": r.score,
                 "key_points": r.key_points,
                 "sources": r.sources,
                 "created_at": now.isoformat()
@@ -1116,6 +1148,7 @@ async def get_search_history(
             model=search["model"],
             recommendation=search["recommendation"],
             confidence=search["confidence"],
+            score=search.get("score"),
             created_at=created_at
         ))
     
@@ -1148,6 +1181,7 @@ async def get_search_detail(
         consensus=search_doc["consensus"],
         recommendation=search_doc["recommendation"],
         confidence=search_doc["confidence"],
+        score=search_doc.get("score"),
         key_points=search_doc["key_points"],
         sources=search_doc["sources"],
         created_at=created_at
@@ -1304,15 +1338,21 @@ async def refresh_watchlist_item(
     
     provider, model_name = model_configs.get(model, ("openai", "gpt-5.2"))
     
-    system_prompt = """Tu es un analyste financier expert. Tu dois fournir un consensus d'investissement basé sur les DONNÉES DE MARCHÉ EN TEMPS RÉEL et les RÉSULTATS DE RECHERCHE WEB qui te sont fournis.
+    system_prompt = """Tu es un analyste financier expert spécialisé dans l'évaluation de la FORCE DU CONSENSUS ACHETEUR.
 
-IMPORTANT: Base ton analyse UNIQUEMENT sur les données réelles fournies, pas sur tes connaissances antérieures. Cite les sources et les chiffres.
+Évalue la force du consensus acheteur pour ce titre en te basant sur les données réelles fournies.
 
-Réponds en JSON avec la structure suivante:
+Le SCORE DE CONSENSUS (1-10) mesure la force du signal d'achat :
+- 8-10 (ELEVE) : Fort consensus acheteur
+- 5-7 (MOYEN) : Consensus modéré
+- 1-4 (FAIBLE) : Faible consensus acheteur
+
+Réponds en JSON :
 {
-    "consensus": "Ton analyse détaillée basée sur les données en temps réel",
+    "consensus": "Analyse de la force du consensus acheteur basée sur les données en temps réel",
     "recommendation": "ACHETER_FORT | ACHETER | CONSERVER | VENDRE | VENDRE_FORT",
     "confidence": "ELEVE | MOYEN | FAIBLE",
+    "score": 8,
     "key_points": ["point 1 avec données chiffrées", "point 2", "point 3", "point 4"],
     "sources": ["source 1", "source 2", "source 3"]
 }"""
@@ -1326,7 +1366,7 @@ Réponds en JSON avec la structure suivante:
         system_message=system_prompt
     ).with_model(provider, model_name)
     
-    user_prompt = f"""Analyse le titre financier suivant et fournis un consensus d'investissement:
+    user_prompt = f"""Évalue la FORCE DU CONSENSUS ACHETEUR pour ce titre :
 
 - Ticker/Nom: {item['ticker']}
 - Type d'actif: {asset_labels.get(item['asset_type'], item['asset_type'])}
@@ -1334,7 +1374,7 @@ Réponds en JSON avec la structure suivante:
 
 {live_context}
 
-Base ton analyse sur les données de marché en temps réel et les résultats de recherche web ci-dessus."""
+Score de 1 à 10 avec justification basée sur les données réelles."""
 
     try:
         user_message = UserMessage(text=user_prompt)
@@ -1369,6 +1409,7 @@ Base ton analyse sur les données de marché en temps réel et les résultats de
             "consensus": result_data.get("consensus", ""),
             "recommendation": result_data.get("recommendation", "CONSERVER"),
             "confidence": result_data.get("confidence", "MOYEN"),
+            "score": result_data.get("score"),
             "key_points": result_data.get("key_points", []),
             "sources": result_data.get("sources", []),
             "created_at": now.isoformat()
@@ -1382,6 +1423,7 @@ Base ton analyse sur les données de marché en temps réel et les résultats de
             {"$set": {
                 "last_recommendation": result_data.get("recommendation", "CONSERVER"),
                 "last_confidence": result_data.get("confidence", "MOYEN"),
+                "last_score": result_data.get("score"),
                 "last_updated": now.isoformat()
             }}
         )
@@ -1395,6 +1437,7 @@ Base ton analyse sur les données de marché en temps réel et les résultats de
             consensus=result_data.get("consensus", ""),
             recommendation=result_data.get("recommendation", "CONSERVER"),
             confidence=result_data.get("confidence", "MOYEN"),
+            score=result_data.get("score"),
             key_points=result_data.get("key_points", []),
             sources=result_data.get("sources", []),
             created_at=now

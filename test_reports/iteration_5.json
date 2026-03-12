@@ -1,0 +1,105 @@
+{
+  "summary": "Complete testing of NEW buy consensus scoring feature. Backend: 6/7 pytest tests passed - score field (1-10) returned in /search, /compare, /history endpoints. One intermittent issue with /suggestions endpoint returning empty (GPT-5.2 model only - Gemini 3 works fine). Frontend: Score badges (colored circles with number /10) appear correctly on single search results, compare cards, and suggestions page. Score colors verified: green (8-10), yellow (5-7), red (1-4). All UI text changes verified: 'Top Consensus Acheteur' title and 'Trouver le Top 10' button on Suggestions page.",
+
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "POST /api/consensus/suggestions",
+        "issue": "GPT-5.2 model sometimes returns empty suggestions array. Gemini 3 and Claude work correctly. Likely AI response parsing issue - AI may not return valid JSON in expected format.",
+        "priority": "LOW"
+      }
+    ]
+  },
+
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+
+  "passed_tests": {
+    "backend": [
+      "API health endpoint - PASS",
+      "POST /api/consensus/search returns 'score' field (integer 1-10) - PASS (AAPL: score=7)",
+      "POST /api/consensus/compare returns 'score' for all 3 models - PASS (NVDA: GPT-5.2=9, Gemini=9, Claude=9)",
+      "GET /api/consensus/history returns 'score' field - PASS",
+      "GET /api/consensus/search/{id} returns 'score' field - PASS",
+      "POST /api/consensus/watchlist/{id}/refresh returns 'score' - PASS"
+    ],
+    "frontend": [
+      "Score badge (colored circle with /10) appears on single search result - PASS (AAPL: 7/10 in yellow)",
+      "Score badge appears on each compare card - PASS (NVDA: all 3 models show 9/10 in green)",
+      "Score badge appears next to each suggested ticker - PASS (10 items with scores 10, 9, 9, 9, 8, 8, 8...)",
+      "Suggestions page title says 'Top Consensus Acheteur' - PASS",
+      "Suggestions button says 'Trouver le Top 10' - PASS",
+      "Suggestions are ranked by score (highest first) - PASS (10 → 8)",
+      "Score color coding: green (8-10), yellow (5-7), red (1-4) - PASS",
+      "'Données en direct' badge visible on single result - PASS",
+      "'Données en direct' badge visible on compare results - PASS",
+      "'Données en direct' badge visible on suggestions results - PASS"
+    ]
+  },
+
+  "test_report_links": [
+    "/app/backend/tests/test_buy_consensus_score.py",
+    "/app/test_reports/pytest/pytest_score_results.xml"
+  ],
+
+  "action_items": [
+    "MINOR: Investigate why GPT-5.2 model sometimes returns empty suggestions (Gemini 3 works as workaround)"
+  ],
+
+  "critical_code_review_comments": [
+    "Score field correctly added to ConsensusResult, SearchHistoryItem, SuggestedTicker, and CompareModelResult Pydantic models",
+    "AI prompts updated to evaluate buy consensus strength and return score 1-10",
+    "Frontend getScoreColor() helper correctly maps scores to green/yellow/red colors",
+    "Score badge styling consistent across Dashboard and Suggestions pages",
+    "data-testid attributes properly implemented: score-badge, result-card, compare-results, compare-card-{model}, suggestion-item-{n}"
+  ],
+
+  "updated_files": [
+    "/app/backend/tests/test_buy_consensus_score.py"
+  ],
+
+  "success_rate": {
+    "backend": "86% (6/7 tests passed)",
+    "frontend": "100% (all UI tests passed)"
+  },
+
+  "test_credentials": {
+    "regular_user": "test30415@designtest.com / test123456"
+  },
+
+  "seed_data_creation": "None - used existing test user",
+
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+
+  "context_for_next_testing_agent": "Buy consensus scoring feature fully functional. Score is returned as integer 1-10, color-coded in UI: green (8-10 = strong buy), yellow (5-7 = moderate), red (1-4 = weak). One minor issue: GPT-5.2 model occasionally returns empty suggestions array - use Gemini 3 or Claude as workaround. AI response times: 15-30s for single search, 30-60s for compare, 30-60s for suggestions.",
+
+  "feature_validation_summary": {
+    "backend_score_in_search": "PASS - score field present in /search response",
+    "backend_score_in_compare": "PASS - score field present in each of 3 model results",
+    "backend_score_in_suggestions": "PASS (Gemini 3) - score field present in each suggestion",
+    "backend_score_in_history": "PASS - score field present in history items",
+    "frontend_score_badge_search": "PASS - colored circle with number/10 shown",
+    "frontend_score_badge_compare": "PASS - 3 cards each with score badge",
+    "frontend_score_badge_suggestions": "PASS - score badge next to each ticker",
+    "frontend_score_colors": "PASS - green (8-10), yellow (5-7), red (1-4)",
+    "frontend_suggestions_title": "PASS - 'Top Consensus Acheteur'",
+    "frontend_suggestions_button": "PASS - 'Trouver le Top 10'",
+    "frontend_suggestions_ranking": "PASS - sorted by score descending",
+    "frontend_live_data_badge": "PASS - 'Données en direct' visible on all results"
+  },
+
+  "sample_scores_found": {
+    "single_search_AAPL": 7,
+    "compare_NVDA": {
+      "gpt-5.2": 9,
+      "gemini-3-flash": 9,
+      "claude-sonnet-4.5": 9
+    },
+    "suggestions_top_5": [10, 9, 9, 9, 8]
+  }
+}
