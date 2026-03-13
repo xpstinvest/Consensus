@@ -40,6 +40,8 @@ const Suggestions = () => {
   const [regulation, setRegulation] = useState('tout');
   const [horizon, setHorizon] = useState('1_an');
   const [model, setModel] = useState('gpt-5.2');
+  const [minScoreMarket, setMinScoreMarket] = useState(1);
+  const [minScoreTechnical, setMinScoreTechnical] = useState(1);
   
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState(null);
@@ -69,7 +71,9 @@ const Suggestions = () => {
           asset_type: assetType,
           regulation: regulation,
           horizon: horizon,
-          model: model
+          model: model,
+          min_score_market: minScoreMarket,
+          min_score_technical: minScoreTechnical
         },
         {
           headers: getAuthHeaders(),
@@ -338,6 +342,53 @@ const Suggestions = () => {
               <button onClick={() => setModel('gpt-5.2')} className={`${model === 'gpt-5.2' ? 'pill-active' : 'pill-default'} text-caption sm:text-body-sm px-3 sm:px-4 py-1.5 sm:py-2`}>GPT-5.2</button>
               <button onClick={() => setModel('gemini-3-flash')} className={`${model === 'gemini-3-flash' ? 'pill-active' : 'pill-default'} text-caption sm:text-body-sm px-3 sm:px-4 py-1.5 sm:py-2`}>GEMINI 3</button>
               <button onClick={() => setModel('claude-sonnet-4.5')} className={`${model === 'claude-sonnet-4.5' ? 'pill-active' : 'pill-default'} text-caption sm:text-body-sm px-3 sm:px-4 py-1.5 sm:py-2`}>CLAUDE</button>
+            </div>
+          </div>
+
+          {/* Score Filters */}
+          <div className="mb-6 sm:mb-8">
+            <label className="text-label text-muted-foreground block mb-2 sm:mb-3">SCORES MINIMUM</label>
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              <div className="bg-secondary/50 rounded-lg p-3 sm:p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-caption sm:text-body-sm text-muted-foreground">Score Marché</span>
+                  <span className={`text-body sm:text-h3 font-bold ${minScoreMarket >= 8 ? 'text-green-400' : minScoreMarket >= 5 ? 'text-yellow-400' : 'text-red-400'}`}>{minScoreMarket}</span>
+                </div>
+                <input 
+                  type="range" 
+                  min="1" 
+                  max="10" 
+                  value={minScoreMarket} 
+                  onChange={(e) => setMinScoreMarket(parseInt(e.target.value))}
+                  className="w-full h-2 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary"
+                  data-testid="min-score-market-slider"
+                />
+                <div className="flex justify-between text-[10px] sm:text-caption text-muted-foreground mt-1">
+                  <span>1</span>
+                  <span>5</span>
+                  <span>10</span>
+                </div>
+              </div>
+              <div className="bg-secondary/50 rounded-lg p-3 sm:p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-caption sm:text-body-sm text-muted-foreground">Score Technique</span>
+                  <span className={`text-body sm:text-h3 font-bold ${minScoreTechnical >= 8 ? 'text-green-400' : minScoreTechnical >= 5 ? 'text-yellow-400' : 'text-red-400'}`}>{minScoreTechnical}</span>
+                </div>
+                <input 
+                  type="range" 
+                  min="1" 
+                  max="10" 
+                  value={minScoreTechnical} 
+                  onChange={(e) => setMinScoreTechnical(parseInt(e.target.value))}
+                  className="w-full h-2 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary"
+                  data-testid="min-score-technical-slider"
+                />
+                <div className="flex justify-between text-[10px] sm:text-caption text-muted-foreground mt-1">
+                  <span>1</span>
+                  <span>5</span>
+                  <span>10</span>
+                </div>
+              </div>
             </div>
           </div>
 

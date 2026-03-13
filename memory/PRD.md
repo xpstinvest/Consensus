@@ -26,6 +26,8 @@ Application de recherche de titres financiers avec le PLUS FORT CONSENSUS À L'A
   - `score_market` (1-10): AI-generated score from market analysis (news, analyst ratings, web search)
   - `score_technical` (1-10): Algorithmic score from technical indicators
 - [x] **Technical Analysis Panels**: RSI(14), MACD, SMA 20/50/200, EMA 12/26, Bollinger Bands, Support/Resistance, ATR(14), Volume ratio
+- [x] **Score Filters**: Minimum score filters for suggestions list (market & technical)
+- [x] **Mobile Responsive**: Optimized layout for mobile devices
 
 ### UI/UX
 - [x] Dark/light theme toggle
@@ -72,4 +74,4 @@ Application de recherche de titres financiers avec le PLUS FORT CONSENSUS À L'A
 - **Test User**: testuser@example.com / testpass123
 
 ## Last Updated
-March 12, 2026 - Dual-Score System + Mobile Responsive improvements
+March 13, 2026 - Added minimum score filters for suggestions list

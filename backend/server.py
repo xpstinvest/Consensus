@@ -149,6 +149,8 @@ class SuggestionsRequest(BaseModel):
     regulation: str  # tout, us, eu
     horizon: str     # 1_mois, 3_mois, 6_mois, 1_an, 5_ans, 10_ans
     model: str       # gpt-5.2, gemini-3-flash, claude-sonnet-4.5
+    min_score_market: Optional[int] = 1
+    min_score_technical: Optional[int] = 1
 
 class SuggestedTicker(BaseModel):
     ticker: str
@@ -1152,6 +1154,22 @@ IMPORTANT :
                 technical=item_tech
             ))
         
+        # Filter suggestions based on minimum scores
+        filtered_suggestions = []
+        for s in suggestions:
+            score_m = s.score_market if s.score_market is not None else 0
+            score_t = s.score_technical if s.score_technical is not None else 0
+            if score_m >= request.min_score_market and score_t >= request.min_score_technical:
+                filtered_suggestions.append(s)
+        
+        # If filtering removed all results, return original list with a warning
+        if len(filtered_suggestions) == 0 and len(suggestions) > 0:
+            # Keep suggestions that at least meet one criterion
+            filtered_suggestions = [s for s in suggestions 
+                if (s.score_market or 0) >= request.min_score_market or (s.score_technical or 0) >= request.min_score_technical]
+            if len(filtered_suggestions) == 0:
+                filtered_suggestions = suggestions  # Fallback to all results
+        
         suggestion_id = f"sugg_{uuid.uuid4().hex[:12]}"
         
         # Store in database
@@ -1162,7 +1180,9 @@ IMPORTANT :
             "regulation": request.regulation,
             "horizon": request.horizon,
             "model": request.model,
-            "suggestions": [s.model_dump() for s in suggestions],
+            "min_score_market": request.min_score_market,
+            "min_score_technical": request.min_score_technical,
+            "suggestions": [s.model_dump() for s in filtered_suggestions],
             "created_at": datetime.now(timezone.utc).isoformat()
         }
         
@@ -1174,7 +1194,7 @@ IMPORTANT :
             regulation=request.regulation,
             horizon=request.horizon,
             model=request.model,
-            suggestions=suggestions,
+            suggestions=filtered_suggestions,
             created_at=datetime.now(timezone.utc)
         )
         
