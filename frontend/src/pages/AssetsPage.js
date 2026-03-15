@@ -29,7 +29,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Database,
-  X
+  X,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -49,6 +52,10 @@ const AssetsPage = () => {
   const [index, setIndex] = useState('');
   const [variationPeriod, setVariationPeriod] = useState('1d');
   
+  // Sorting
+  const [sortBy, setSortBy] = useState('ticker');
+  const [sortOrder, setSortOrder] = useState('asc');
+
   // Data
   const [assets, setAssets] = useState([]);
   const [filters, setFilters] = useState(null);
@@ -114,6 +121,8 @@ const AssetsPage = () => {
       params.append('page', page);
       params.append('per_page', perPage);
       params.append('variation_period', variationPeriod);
+      params.append('sort_by', sortBy);
+      params.append('sort_order', sortOrder);
 
       const response = await axios.get(`${API}/assets/list?${params.toString()}`, {
         headers: getAuthHeaders(),
@@ -128,7 +137,7 @@ const AssetsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [search, type, market, country, sector, index, page, variationPeriod, token]);
+  }, [search, type, market, country, sector, index, page, variationPeriod, sortBy, sortOrder, token]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -228,6 +237,21 @@ const AssetsPage = () => {
     setSector('');
     setIndex('');
     setPage(1);
+  };
+
+  const handleSort = (column) => {
+    if (sortBy === column) {
+      setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortBy(column);
+      setSortOrder('asc');
+    }
+    setPage(1);
+  };
+
+  const SortIcon = ({ column }) => {
+    if (sortBy !== column) return <ArrowUpDown className="w-3 h-3 opacity-40" />;
+    return sortOrder === 'asc' ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />;
   };
 
   const handleLogout = () => {
@@ -534,14 +558,29 @@ const AssetsPage = () => {
               <table className="w-full" data-testid="assets-table">
                 <thead>
                   <tr className="border-b border-border">
-                    <th className="text-left py-2 px-2 text-label text-muted-foreground">TICKER</th>
-                    <th className="text-left py-2 px-2 text-label text-muted-foreground">NOM</th>
-                    <th className="text-left py-2 px-2 text-label text-muted-foreground hidden sm:table-cell">TYPE</th>
-                    <th className="text-left py-2 px-2 text-label text-muted-foreground hidden md:table-cell">PAYS</th>
-                    <th className="text-left py-2 px-2 text-label text-muted-foreground hidden lg:table-cell">SECTEUR</th>
-                    <th className="text-right py-2 px-2 text-label text-muted-foreground">PRIX</th>
-                    <th className="text-right py-2 px-2 text-label text-muted-foreground">
-                      VAR. {variationPeriod === '1d' ? '1J' : variationPeriod === '5d' ? '5J' : variationPeriod === '1mo' ? '1M' : variationPeriod === '3mo' ? '3M' : variationPeriod === '6mo' ? '6M' : '1A'}
+                    <th className="text-left py-2 px-2 text-label text-muted-foreground cursor-pointer hover:text-foreground transition-colors select-none" onClick={() => handleSort('ticker')} data-testid="sort-ticker">
+                      <span className="inline-flex items-center gap-1">TICKER <SortIcon column="ticker" /></span>
+                    </th>
+                    <th className="text-left py-2 px-2 text-label text-muted-foreground cursor-pointer hover:text-foreground transition-colors select-none" onClick={() => handleSort('name')} data-testid="sort-name">
+                      <span className="inline-flex items-center gap-1">NOM <SortIcon column="name" /></span>
+                    </th>
+                    <th className="text-left py-2 px-2 text-label text-muted-foreground hidden sm:table-cell cursor-pointer hover:text-foreground transition-colors select-none" onClick={() => handleSort('type')} data-testid="sort-type">
+                      <span className="inline-flex items-center gap-1">TYPE <SortIcon column="type" /></span>
+                    </th>
+                    <th className="text-left py-2 px-2 text-label text-muted-foreground hidden md:table-cell cursor-pointer hover:text-foreground transition-colors select-none" onClick={() => handleSort('country')} data-testid="sort-country">
+                      <span className="inline-flex items-center gap-1">PAYS <SortIcon column="country" /></span>
+                    </th>
+                    <th className="text-left py-2 px-2 text-label text-muted-foreground hidden lg:table-cell cursor-pointer hover:text-foreground transition-colors select-none" onClick={() => handleSort('sector')} data-testid="sort-sector">
+                      <span className="inline-flex items-center gap-1">SECTEUR <SortIcon column="sector" /></span>
+                    </th>
+                    <th className="text-right py-2 px-2 text-label text-muted-foreground cursor-pointer hover:text-foreground transition-colors select-none" onClick={() => handleSort('price')} data-testid="sort-price">
+                      <span className="inline-flex items-center gap-1 justify-end">PRIX <SortIcon column="price" /></span>
+                    </th>
+                    <th className="text-right py-2 px-2 text-label text-muted-foreground cursor-pointer hover:text-foreground transition-colors select-none" onClick={() => handleSort('change')} data-testid="sort-change">
+                      <span className="inline-flex items-center gap-1 justify-end">
+                        VAR. {variationPeriod === '1d' ? '1J' : variationPeriod === '5d' ? '5J' : variationPeriod === '1mo' ? '1M' : variationPeriod === '3mo' ? '3M' : variationPeriod === '6mo' ? '6M' : '1A'}
+                        <SortIcon column="change" />
+                      </span>
                     </th>
                     <th className="text-right py-2 px-2 text-label text-muted-foreground">ACTIONS</th>
                   </tr>
