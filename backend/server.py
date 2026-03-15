@@ -1983,6 +1983,55 @@ async def seed_assets(user: dict = Depends(get_current_user)):
     
     return {"message": f"Seed complete: {inserted} inserted, {updated} updated", "total": len(EUROPEAN_ASSETS_SEED)}
 
+@assets_router.get("/scrape")
+async def scrape_assets(user: dict = Depends(get_current_user)):
+    """Scrape European stocks from web sources (Admin only) - This may take several minutes"""
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    from scraper import scrape_all_european_stocks
+    
+    try:
+        # Run scraping
+        logger.info("Starting web scraping for European stocks...")
+        stocks = scrape_all_european_stocks()
+        
+        inserted = 0
+        updated = 0
+        
+        for stock_data in stocks:
+            existing = await db.regulated_assets.find_one({"ticker": stock_data["ticker"]})
+            
+            if existing:
+                await db.regulated_assets.update_one(
+                    {"ticker": stock_data["ticker"]},
+                    {"$set": {**stock_data, "updated_at": datetime.now(timezone.utc).isoformat()}}
+                )
+                updated += 1
+            else:
+                stock_data["id"] = f"asset_{uuid.uuid4().hex[:12]}"
+                stock_data["is_active"] = True
+                stock_data["created_at"] = datetime.now(timezone.utc).isoformat()
+                stock_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+                await db.regulated_assets.insert_one(stock_data)
+                inserted += 1
+        
+        # Count by country
+        by_country = {}
+        for s in stocks:
+            c = s['country']
+            by_country[c] = by_country.get(c, 0) + 1
+        
+        return {
+            "message": f"Scraping complete: {inserted} inserted, {updated} updated",
+            "total_scraped": len(stocks),
+            "by_country": by_country
+        }
+    
+    except Exception as e:
+        logger.error(f"Scraping error: {e}")
+        raise HTTPException(status_code=500, detail=f"Scraping failed: {str(e)}")
+
 @assets_router.get("/list")
 async def list_assets(
     search: Optional[str] = None,

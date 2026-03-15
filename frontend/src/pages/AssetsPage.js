@@ -55,6 +55,7 @@ const AssetsPage = () => {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [scraping, setScraping] = useState(false);
   const [chartSymbol, setChartSymbol] = useState(null);
   
   // Pagination
@@ -162,6 +163,26 @@ const AssetsPage = () => {
       toast.error(error.response?.data?.detail || 'Erreur lors du seed');
     } finally {
       setSeeding(false);
+    }
+  };
+
+  const handleScrape = async () => {
+    setScraping(true);
+    toast.info('Scraping en cours... Cela peut prendre plusieurs minutes.');
+    try {
+      const response = await axios.get(`${API}/assets/scrape`, {
+        headers: getAuthHeaders(),
+        withCredentials: true,
+        timeout: 300000 // 5 minutes timeout
+      });
+      toast.success(`${response.data.message} (${response.data.total_scraped} actifs)`);
+      fetchAssets();
+      fetchStats();
+      fetchFilters();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Erreur lors du scraping');
+    } finally {
+      setScraping(false);
     }
   };
 
@@ -285,17 +306,30 @@ const AssetsPage = () => {
             </div>
             <div className="flex items-center gap-2">
               {user?.role === 'admin' && (
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={handleSeed}
-                  disabled={seeding}
-                  className="text-caption sm:text-body-sm"
-                  data-testid="seed-btn"
-                >
-                  {seeding ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <RefreshCw className="w-4 h-4 mr-1" />}
-                  Mettre à jour
-                </Button>
+                <>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={handleSeed}
+                    disabled={seeding}
+                    className="text-caption sm:text-body-sm"
+                    data-testid="seed-btn"
+                  >
+                    {seeding ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <RefreshCw className="w-4 h-4 mr-1" />}
+                    Seed
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={handleScrape}
+                    disabled={scraping}
+                    className="text-caption sm:text-body-sm"
+                    data-testid="scrape-btn"
+                  >
+                    {scraping ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Globe className="w-4 h-4 mr-1" />}
+                    Scraper Web
+                  </Button>
+                </>
               )}
               <Button 
                 variant={withPrices ? "default" : "outline"}
