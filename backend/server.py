@@ -2089,11 +2089,11 @@ async def list_assets(
     sector: Optional[str] = None,
     index: Optional[str] = None,
     page: int = 1,
-    per_page: int = 50,
-    with_prices: bool = False,
+    per_page: int = 30,
+    variation_period: str = "1d",  # 1d, 5d, 1mo, 3mo, 6mo, 1y
     user: dict = Depends(get_current_user)
 ):
-    """List all regulated assets with filters"""
+    """List all regulated assets with filters and live prices"""
     import yfinance as yf
     
     query = {"is_active": True}
@@ -2125,28 +2125,64 @@ async def list_assets(
     cursor = db.regulated_assets.find(query, {"_id": 0}).skip(skip).limit(per_page).sort("ticker", 1)
     assets = await cursor.to_list(length=per_page)
     
-    # Optionally fetch live prices
-    if with_prices and assets:
+    # Always fetch live prices
+    if assets:
         tickers = [a["ticker"] for a in assets]
+        
+        # Map variation_period to yfinance period
+        period_map = {
+            "1d": "5d",    # Need at least 2 days for daily change
+            "5d": "1mo",   # 5 days change
+            "1mo": "3mo",  # 1 month change
+            "3mo": "6mo",  # 3 months change
+            "6mo": "1y",   # 6 months change
+            "1y": "2y",    # 1 year change
+        }
+        yf_period = period_map.get(variation_period, "5d")
+        
+        # Days to look back for comparison
+        days_back_map = {
+            "1d": 1,
+            "5d": 5,
+            "1mo": 21,   # ~1 month trading days
+            "3mo": 63,   # ~3 months trading days
+            "6mo": 126,  # ~6 months trading days
+            "1y": 252,   # ~1 year trading days
+        }
+        days_back = days_back_map.get(variation_period, 1)
+        
         try:
-            data = yf.download(tickers, period="2d", progress=False, threads=True)
+            data = yf.download(tickers, period=yf_period, progress=False, threads=True)
+            
             for asset in assets:
                 ticker = asset["ticker"]
                 try:
                     if len(tickers) == 1:
-                        close = data["Close"].iloc[-1] if len(data) > 0 else None
-                        prev_close = data["Close"].iloc[-2] if len(data) > 1 else None
+                        closes = data["Close"]
                     else:
-                        close = data["Close"][ticker].iloc[-1] if ticker in data["Close"].columns and len(data) > 0 else None
-                        prev_close = data["Close"][ticker].iloc[-2] if ticker in data["Close"].columns and len(data) > 1 else None
+                        if ticker not in data["Close"].columns:
+                            continue
+                        closes = data["Close"][ticker]
                     
-                    if close and not pd.isna(close):
-                        asset["current_price"] = round(float(close), 2)
-                        if prev_close and not pd.isna(prev_close):
-                            change = ((close - prev_close) / prev_close) * 100
-                            asset["change_percent"] = round(float(change), 2)
-                except Exception:
+                    # Remove NaN values
+                    closes = closes.dropna()
+                    
+                    if len(closes) > 0:
+                        current_price = closes.iloc[-1]
+                        asset["current_price"] = round(float(current_price), 2)
+                        
+                        # Get comparison price based on period
+                        compare_idx = min(days_back, len(closes) - 1)
+                        if compare_idx > 0:
+                            compare_price = closes.iloc[-compare_idx - 1]
+                            if compare_price and not pd.isna(compare_price) and compare_price != 0:
+                                change = ((current_price - compare_price) / compare_price) * 100
+                                asset["change_percent"] = round(float(change), 2)
+                                
+                except Exception as e:
+                    logger.debug(f"Price error for {ticker}: {e}")
                     pass
+                    
         except Exception as e:
             logger.warning(f"Price fetch error: {e}")
     
@@ -2155,6 +2191,7 @@ async def list_assets(
         "total": total,
         "page": page,
         "per_page": per_page,
+        "variation_period": variation_period,
         "filters": {
             "search": search,
             "type": type,

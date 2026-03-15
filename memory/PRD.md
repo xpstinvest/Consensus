@@ -28,11 +28,13 @@ Application de recherche de titres financiers avec le PLUS FORT CONSENSUS À L'A
 - [x] **Technical Analysis Panels**: RSI(14), MACD, SMA 20/50/200, EMA 12/26, Bollinger Bands, Support/Resistance, ATR(14), Volume ratio
 - [x] **Score Filters**: Minimum score filters for suggestions list (market & technical)
 - [x] **Mobile Responsive**: Optimized layout for mobile devices
-- [x] **Regulated Assets Database (EU/FR)**: 162 pre-seeded European assets
-  - CAC 40, SBF 120 (France), DAX (Germany), AEX (Netherlands), BEL 20 (Belgium)
+- [x] **Regulated Assets Database (EU/FR)**: 1,417 assets via web scraping
+  - 1,298 actions (France, Germany, Belgium, Netherlands)
+  - 119 ETFs (Amundi, iShares, Vanguard, Xtrackers, Lyxor)
   - Filters: Type, Country, Market, Index, Sector, Search
-  - Live prices via yfinance
-  - Admin CRUD operations
+  - **Live prices with configurable variation period** (1D, 5D, 1M, 3M, 6M, 1Y)
+  - Color-coded variation (green positive, red negative)
+  - Admin: Scrape actions, Scrape ETFs, Seed database
 
 ### UI/UX
 - [x] Dark/light theme toggle
@@ -79,4 +81,4 @@ Application de recherche de titres financiers avec le PLUS FORT CONSENSUS À L'A
 - **Test User**: testuser@example.com / testpass123
 
 ## Last Updated
-March 15, 2026 - Added Regulated Assets Database (EU/FR) with 162 pre-seeded assets
+March 15, 2026 - Live prices with configurable variation period (1J/5J/1M/3M/6M/1A)

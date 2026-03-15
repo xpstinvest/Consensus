@@ -47,7 +47,7 @@ const AssetsPage = () => {
   const [country, setCountry] = useState('');
   const [sector, setSector] = useState('');
   const [index, setIndex] = useState('');
-  const [withPrices, setWithPrices] = useState(false);
+  const [variationPeriod, setVariationPeriod] = useState('1d');
   
   // Data
   const [assets, setAssets] = useState([]);
@@ -113,7 +113,7 @@ const AssetsPage = () => {
       if (index) params.append('index', index);
       params.append('page', page);
       params.append('per_page', perPage);
-      params.append('with_prices', withPrices);
+      params.append('variation_period', variationPeriod);
 
       const response = await axios.get(`${API}/assets/list?${params.toString()}`, {
         headers: getAuthHeaders(),
@@ -128,7 +128,7 @@ const AssetsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [search, type, market, country, sector, index, page, withPrices, token]);
+  }, [search, type, market, country, sector, index, page, variationPeriod, token]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -363,15 +363,6 @@ const AssetsPage = () => {
                   </Button>
                 </>
               )}
-              <Button 
-                variant={withPrices ? "default" : "outline"}
-                size="sm"
-                onClick={() => setWithPrices(!withPrices)}
-                className="text-caption sm:text-body-sm"
-              >
-                <Globe className="w-4 h-4 mr-1" />
-                Prix Live
-              </Button>
             </div>
           </div>
 
@@ -460,6 +451,34 @@ const AssetsPage = () => {
               </Select>
             </div>
 
+            {/* Variation Period Selector */}
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-body-sm text-muted-foreground">Variation sur :</span>
+              <div className="flex gap-1.5">
+                {[
+                  { value: '1d', label: '1J' },
+                  { value: '5d', label: '5J' },
+                  { value: '1mo', label: '1M' },
+                  { value: '3mo', label: '3M' },
+                  { value: '6mo', label: '6M' },
+                  { value: '1y', label: '1A' },
+                ].map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setVariationPeriod(value)}
+                    className={`px-2.5 py-1 rounded text-caption sm:text-body-sm transition-colors ${
+                      variationPeriod === value 
+                        ? 'bg-primary text-primary-foreground' 
+                        : 'bg-secondary/50 text-muted-foreground hover:bg-secondary'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <Button type="submit" disabled={loading} className="w-full sm:w-auto h-9 sm:h-10" data-testid="apply-filters-btn">
               {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Search className="w-4 h-4 mr-2" />}
               Rechercher
@@ -520,12 +539,10 @@ const AssetsPage = () => {
                     <th className="text-left py-2 px-2 text-label text-muted-foreground hidden sm:table-cell">TYPE</th>
                     <th className="text-left py-2 px-2 text-label text-muted-foreground hidden md:table-cell">PAYS</th>
                     <th className="text-left py-2 px-2 text-label text-muted-foreground hidden lg:table-cell">SECTEUR</th>
-                    {withPrices && (
-                      <>
-                        <th className="text-right py-2 px-2 text-label text-muted-foreground">PRIX</th>
-                        <th className="text-right py-2 px-2 text-label text-muted-foreground">VAR.</th>
-                      </>
-                    )}
+                    <th className="text-right py-2 px-2 text-label text-muted-foreground">PRIX</th>
+                    <th className="text-right py-2 px-2 text-label text-muted-foreground">
+                      VAR. {variationPeriod === '1d' ? '1J' : variationPeriod === '5d' ? '5J' : variationPeriod === '1mo' ? '1M' : variationPeriod === '3mo' ? '3M' : variationPeriod === '6mo' ? '6M' : '1A'}
+                    </th>
                     <th className="text-right py-2 px-2 text-label text-muted-foreground">ACTIONS</th>
                   </tr>
                 </thead>
@@ -560,25 +577,21 @@ const AssetsPage = () => {
                       <td className="py-2.5 px-2 hidden lg:table-cell">
                         <span className="text-caption text-muted-foreground truncate max-w-[120px] block">{asset.sector || '-'}</span>
                       </td>
-                      {withPrices && (
-                        <>
-                          <td className="py-2.5 px-2 text-right">
-                            <span className="text-mono-sm font-semibold">
-                              {asset.current_price ? `${asset.current_price} ${asset.currency}` : '-'}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-2 text-right">
-                            {asset.change_percent != null ? (
-                              <span className={`text-mono-sm flex items-center justify-end gap-1 ${getChangeColor(asset.change_percent)}`}>
-                                {getChangeIcon(asset.change_percent)}
-                                {asset.change_percent > 0 ? '+' : ''}{asset.change_percent}%
-                              </span>
-                            ) : (
-                              <span className="text-mono-sm text-muted-foreground">-</span>
-                            )}
-                          </td>
-                        </>
-                      )}
+                      <td className="py-2.5 px-2 text-right">
+                        <span className="text-mono-sm font-semibold">
+                          {asset.current_price ? `${asset.current_price} ${asset.currency}` : <span className="text-muted-foreground">-</span>}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-2 text-right">
+                        {asset.change_percent != null ? (
+                          <span className={`text-mono-sm flex items-center justify-end gap-1 ${getChangeColor(asset.change_percent)}`}>
+                            {getChangeIcon(asset.change_percent)}
+                            {asset.change_percent > 0 ? '+' : ''}{asset.change_percent}%
+                          </span>
+                        ) : (
+                          <span className="text-mono-sm text-muted-foreground">-</span>
+                        )}
+                      </td>
                       <td className="py-2.5 px-2">
                         <div className="flex items-center justify-end gap-1">
                           <Button 
