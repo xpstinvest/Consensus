@@ -14,6 +14,7 @@ from datetime import datetime, timezone, timedelta
 import jwt
 import bcrypt
 import httpx
+import pandas as pd
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -38,6 +39,7 @@ app = FastAPI(title="Consensus AI API")
 api_router = APIRouter(prefix="/api")
 auth_router = APIRouter(prefix="/auth", tags=["Authentication"])
 consensus_router = APIRouter(prefix="/consensus", tags=["Consensus"])
+assets_router = APIRouter(prefix="/assets", tags=["Regulated Assets"])
 
 security = HTTPBearer(auto_error=False)
 
@@ -195,6 +197,67 @@ class CompareResponse(BaseModel):
     technical: Optional[TechnicalIndicators] = None
     score_technical: Optional[int] = None
     created_at: datetime
+
+# ============ REGULATED ASSETS MODELS ============
+
+class RegulatedAsset(BaseModel):
+    id: Optional[str] = None
+    ticker: str
+    name: str
+    type: str  # action, etf, obligation
+    market: str  # euronext_paris, xetra, euronext_amsterdam, lse, etc.
+    country: str  # FR, DE, NL, BE, IT, ES, etc.
+    sector: Optional[str] = None
+    isin: Optional[str] = None
+    currency: str = "EUR"
+    index_membership: Optional[List[str]] = None  # CAC40, SBF120, DAX, etc.
+    is_active: bool = True
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+class RegulatedAssetCreate(BaseModel):
+    ticker: str
+    name: str
+    type: str
+    market: str
+    country: str
+    sector: Optional[str] = None
+    isin: Optional[str] = None
+    currency: str = "EUR"
+    index_membership: Optional[List[str]] = None
+
+class RegulatedAssetUpdate(BaseModel):
+    name: Optional[str] = None
+    type: Optional[str] = None
+    market: Optional[str] = None
+    country: Optional[str] = None
+    sector: Optional[str] = None
+    isin: Optional[str] = None
+    currency: Optional[str] = None
+    index_membership: Optional[List[str]] = None
+    is_active: Optional[bool] = None
+
+class AssetWithPrice(BaseModel):
+    id: str
+    ticker: str
+    name: str
+    type: str
+    market: str
+    country: str
+    sector: Optional[str] = None
+    isin: Optional[str] = None
+    currency: str
+    index_membership: Optional[List[str]] = None
+    current_price: Optional[float] = None
+    change_percent: Optional[float] = None
+    market_cap: Optional[str] = None
+
+class AssetsListResponse(BaseModel):
+    assets: List[AssetWithPrice]
+    total: int
+    page: int
+    per_page: int
+    filters: dict
 
 # ============ HELPER FUNCTIONS ============
 
@@ -1699,9 +1762,421 @@ async def root():
 async def health():
     return {"status": "healthy"}
 
+# ============ REGULATED ASSETS ENDPOINTS ============
+
+# European market data - Comprehensive list of major European stocks
+EUROPEAN_ASSETS_SEED = [
+    # CAC 40 (France)
+    {"ticker": "AI.PA", "name": "Air Liquide", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Chimie", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "AIR.PA", "name": "Airbus", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Aérospatial", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "ALO.PA", "name": "Alstom", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Industrie", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "MT.PA", "name": "ArcelorMittal", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Métallurgie", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "CS.PA", "name": "AXA", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Assurance", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "BNP.PA", "name": "BNP Paribas", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Banque", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "EN.PA", "name": "Bouygues", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Construction", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "CAP.PA", "name": "Capgemini", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Technologie", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "CA.PA", "name": "Carrefour", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Distribution", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "ACA.PA", "name": "Crédit Agricole", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Banque", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "BN.PA", "name": "Danone", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Alimentation", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "DSY.PA", "name": "Dassault Systèmes", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Technologie", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "ENGI.PA", "name": "Engie", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Énergie", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "EL.PA", "name": "EssilorLuxottica", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Santé", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "ERF.PA", "name": "Eurofins Scientific", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Santé", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "RMS.PA", "name": "Hermès", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Luxe", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "KER.PA", "name": "Kering", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Luxe", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "LR.PA", "name": "Legrand", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Industrie", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "OR.PA", "name": "L'Oréal", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Cosmétiques", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "MC.PA", "name": "LVMH", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Luxe", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "ML.PA", "name": "Michelin", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Automobile", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "ORA.PA", "name": "Orange", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Télécoms", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "RI.PA", "name": "Pernod Ricard", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Boissons", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "PUB.PA", "name": "Publicis", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Communication", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "RNO.PA", "name": "Renault", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Automobile", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "SAF.PA", "name": "Safran", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Aérospatial", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "SGO.PA", "name": "Saint-Gobain", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Matériaux", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "SAN.PA", "name": "Sanofi", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Pharmacie", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "SU.PA", "name": "Schneider Electric", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Industrie", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "GLE.PA", "name": "Société Générale", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Banque", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "STLAP.PA", "name": "Stellantis", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Automobile", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "STMPA.PA", "name": "STMicroelectronics", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Semi-conducteurs", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "TEP.PA", "name": "Teleperformance", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Services", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "HO.PA", "name": "Thales", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Défense", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "TTE.PA", "name": "TotalEnergies", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Énergie", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "URW.PA", "name": "Unibail-Rodamco", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Immobilier", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "VIE.PA", "name": "Veolia", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Environnement", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "DG.PA", "name": "Vinci", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Construction", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "VIV.PA", "name": "Vivendi", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Médias", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    {"ticker": "WLN.PA", "name": "Worldline", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Paiements", "index_membership": ["CAC40", "SBF120"], "currency": "EUR"},
+    # SBF 120 additionnels (France)
+    {"ticker": "AF.PA", "name": "Air France-KLM", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Transport", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "AKE.PA", "name": "Arkema", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Chimie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "ATO.PA", "name": "Atos", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Technologie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "BB.PA", "name": "Bic", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Consommation", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "BIM.PA", "name": "BioMérieux", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Santé", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "BOL.PA", "name": "Bolloré", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Transport", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "CGG.PA", "name": "CGG", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Énergie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "CO.PA", "name": "Casino", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Distribution", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "COV.PA", "name": "Covivio", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Immobilier", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "AM.PA", "name": "Dassault Aviation", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Aérospatial", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "DBG.PA", "name": "Derichebourg", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Environnement", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "EDEN.PA", "name": "Edenred", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Services", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "FGR.PA", "name": "Eiffage", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Construction", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "ELIOR.PA", "name": "Elior Group", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Restauration", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "RF.PA", "name": "Eurazeo", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Finance", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "ETL.PA", "name": "Eutelsat", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Télécoms", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "FDJ.PA", "name": "FDJ", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Jeux", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "FNAC.PA", "name": "Fnac Darty", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Distribution", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "GET.PA", "name": "Getlink", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Transport", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "GTT.PA", "name": "GTT", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Énergie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "ILD.PA", "name": "Iliad", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Télécoms", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "IPS.PA", "name": "Ipsen", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Pharmacie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "IPN.PA", "name": "Ipsos", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Études", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "NK.PA", "name": "Imerys", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Matériaux", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "KOF.PA", "name": "Korian", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Santé", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "LI.PA", "name": "Klepierre", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Immobilier", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "MMB.PA", "name": "Lagardère", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Médias", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "MAU.PA", "name": "Maurel & Prom", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Énergie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "MRN.PA", "name": "Mersen", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Industrie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "NEX.PA", "name": "Nexans", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Industrie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "NXI.PA", "name": "Nexity", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Immobilier", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "PARRO.PA", "name": "Parrot", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Technologie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "PAT.PA", "name": "Plastic Omnium", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Automobile", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "RCO.PA", "name": "Rémy Cointreau", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Boissons", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "RXL.PA", "name": "Rexel", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Distribution", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "RUI.PA", "name": "Rubis", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Énergie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "SRP.PA", "name": "Sartorius Stedim", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Santé", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "SK.PA", "name": "SEB", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Consommation", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "SOI.PA", "name": "Soitec", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Semi-conducteurs", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "LTA.PA", "name": "Sopra Steria", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Technologie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "SPIE.PA", "name": "Spie", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Services", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "TFI.PA", "name": "TF1", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Médias", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "TKO.PA", "name": "Technip Energies", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Énergie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "UBI.PA", "name": "Ubisoft", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Jeux vidéo", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "FR.PA", "name": "Valéo", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Automobile", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "VLA.PA", "name": "Vallourec", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Industrie", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "VCT.PA", "name": "Vicat", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Matériaux", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "VRLA.PA", "name": "Verallia", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Emballage", "index_membership": ["SBF120"], "currency": "EUR"},
+    {"ticker": "SW.PA", "name": "Sodexo", "type": "action", "market": "euronext_paris", "country": "FR", "sector": "Restauration", "index_membership": ["SBF120"], "currency": "EUR"},
+    # DAX (Germany)
+    {"ticker": "ADS.DE", "name": "Adidas", "type": "action", "market": "xetra", "country": "DE", "sector": "Sport", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "ALV.DE", "name": "Allianz", "type": "action", "market": "xetra", "country": "DE", "sector": "Assurance", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "BAS.DE", "name": "BASF", "type": "action", "market": "xetra", "country": "DE", "sector": "Chimie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "BAYN.DE", "name": "Bayer", "type": "action", "market": "xetra", "country": "DE", "sector": "Pharmacie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "BMW.DE", "name": "BMW", "type": "action", "market": "xetra", "country": "DE", "sector": "Automobile", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "BEI.DE", "name": "Beiersdorf", "type": "action", "market": "xetra", "country": "DE", "sector": "Cosmétiques", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "CON.DE", "name": "Continental", "type": "action", "market": "xetra", "country": "DE", "sector": "Automobile", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "1COV.DE", "name": "Covestro", "type": "action", "market": "xetra", "country": "DE", "sector": "Chimie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "DTG.DE", "name": "Daimler Truck", "type": "action", "market": "xetra", "country": "DE", "sector": "Automobile", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "DBK.DE", "name": "Deutsche Bank", "type": "action", "market": "xetra", "country": "DE", "sector": "Banque", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "DB1.DE", "name": "Deutsche Börse", "type": "action", "market": "xetra", "country": "DE", "sector": "Finance", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "DPW.DE", "name": "Deutsche Post", "type": "action", "market": "xetra", "country": "DE", "sector": "Logistique", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "DTE.DE", "name": "Deutsche Telekom", "type": "action", "market": "xetra", "country": "DE", "sector": "Télécoms", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "EOAN.DE", "name": "E.ON", "type": "action", "market": "xetra", "country": "DE", "sector": "Énergie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "FRE.DE", "name": "Fresenius", "type": "action", "market": "xetra", "country": "DE", "sector": "Santé", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "FME.DE", "name": "Fresenius Medical", "type": "action", "market": "xetra", "country": "DE", "sector": "Santé", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "HEI.DE", "name": "HeidelbergCement", "type": "action", "market": "xetra", "country": "DE", "sector": "Matériaux", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "HEN3.DE", "name": "Henkel", "type": "action", "market": "xetra", "country": "DE", "sector": "Consommation", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "IFX.DE", "name": "Infineon", "type": "action", "market": "xetra", "country": "DE", "sector": "Semi-conducteurs", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "LIN.DE", "name": "Linde", "type": "action", "market": "xetra", "country": "DE", "sector": "Chimie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "MBG.DE", "name": "Mercedes-Benz", "type": "action", "market": "xetra", "country": "DE", "sector": "Automobile", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "MRK.DE", "name": "Merck KGaA", "type": "action", "market": "xetra", "country": "DE", "sector": "Pharmacie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "MTX.DE", "name": "MTU Aero Engines", "type": "action", "market": "xetra", "country": "DE", "sector": "Aérospatial", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "MUV2.DE", "name": "Munich Re", "type": "action", "market": "xetra", "country": "DE", "sector": "Assurance", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "P911.DE", "name": "Porsche", "type": "action", "market": "xetra", "country": "DE", "sector": "Automobile", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "PAH3.DE", "name": "Porsche Automobil", "type": "action", "market": "xetra", "country": "DE", "sector": "Automobile", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "QIA.DE", "name": "Qiagen", "type": "action", "market": "xetra", "country": "DE", "sector": "Santé", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "RWE.DE", "name": "RWE", "type": "action", "market": "xetra", "country": "DE", "sector": "Énergie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "SAP.DE", "name": "SAP", "type": "action", "market": "xetra", "country": "DE", "sector": "Technologie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "SIE.DE", "name": "Siemens", "type": "action", "market": "xetra", "country": "DE", "sector": "Industrie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "ENR.DE", "name": "Siemens Energy", "type": "action", "market": "xetra", "country": "DE", "sector": "Énergie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "SHL.DE", "name": "Siemens Healthineers", "type": "action", "market": "xetra", "country": "DE", "sector": "Santé", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "SY1.DE", "name": "Symrise", "type": "action", "market": "xetra", "country": "DE", "sector": "Chimie", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "VOW3.DE", "name": "Volkswagen", "type": "action", "market": "xetra", "country": "DE", "sector": "Automobile", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "VNA.DE", "name": "Vonovia", "type": "action", "market": "xetra", "country": "DE", "sector": "Immobilier", "index_membership": ["DAX"], "currency": "EUR"},
+    {"ticker": "ZAL.DE", "name": "Zalando", "type": "action", "market": "xetra", "country": "DE", "sector": "E-commerce", "index_membership": ["DAX"], "currency": "EUR"},
+    # AEX (Netherlands)
+    {"ticker": "ADYEN.AS", "name": "Adyen", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Paiements", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "AGN.AS", "name": "Aegon", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Assurance", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "AD.AS", "name": "Ahold Delhaize", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Distribution", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "AKZA.AS", "name": "Akzo Nobel", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Chimie", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "ASML.AS", "name": "ASML", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Semi-conducteurs", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "ASR.AS", "name": "ASR Nederland", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Assurance", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "HEIA.AS", "name": "Heineken", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Boissons", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "IMCD.AS", "name": "IMCD", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Chimie", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "INGA.AS", "name": "ING Group", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Banque", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "KPN.AS", "name": "KPN", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Télécoms", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "NN.AS", "name": "NN Group", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Assurance", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "PHIA.AS", "name": "Philips", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Santé", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "PRX.AS", "name": "Prosus", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Technologie", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "RAND.AS", "name": "Randstad", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "RH", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "REN.AS", "name": "RELX", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Édition", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "SHELL.AS", "name": "Shell", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Énergie", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "UNA.AS", "name": "Unilever", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Consommation", "index_membership": ["AEX"], "currency": "EUR"},
+    {"ticker": "WKL.AS", "name": "Wolters Kluwer", "type": "action", "market": "euronext_amsterdam", "country": "NL", "sector": "Édition", "index_membership": ["AEX"], "currency": "EUR"},
+    # BEL 20 (Belgium)
+    {"ticker": "ABI.BR", "name": "AB InBev", "type": "action", "market": "euronext_brussels", "country": "BE", "sector": "Boissons", "index_membership": ["BEL20"], "currency": "EUR"},
+    {"ticker": "ACKB.BR", "name": "Ackermans & van Haaren", "type": "action", "market": "euronext_brussels", "country": "BE", "sector": "Holdings", "index_membership": ["BEL20"], "currency": "EUR"},
+    {"ticker": "AGS.BR", "name": "Ageas", "type": "action", "market": "euronext_brussels", "country": "BE", "sector": "Assurance", "index_membership": ["BEL20"], "currency": "EUR"},
+    {"ticker": "APAM.BR", "name": "Aperam", "type": "action", "market": "euronext_brussels", "country": "BE", "sector": "Métallurgie", "index_membership": ["BEL20"], "currency": "EUR"},
+    {"ticker": "ARGX.BR", "name": "Argenx", "type": "action", "market": "euronext_brussels", "country": "BE", "sector": "Biotechnologie", "index_membership": ["BEL20"], "currency": "EUR"},
+    {"ticker": "KBC.BR", "name": "KBC Group", "type": "action", "market": "euronext_brussels", "country": "BE", "sector": "Banque", "index_membership": ["BEL20"], "currency": "EUR"},
+    {"ticker": "SOLB.BR", "name": "Solvay", "type": "action", "market": "euronext_brussels", "country": "BE", "sector": "Chimie", "index_membership": ["BEL20"], "currency": "EUR"},
+    {"ticker": "UCB.BR", "name": "UCB", "type": "action", "market": "euronext_brussels", "country": "BE", "sector": "Pharmacie", "index_membership": ["BEL20"], "currency": "EUR"},
+    {"ticker": "UMI.BR", "name": "Umicore", "type": "action", "market": "euronext_brussels", "country": "BE", "sector": "Matériaux", "index_membership": ["BEL20"], "currency": "EUR"},
+    # ETFs européens populaires
+    {"ticker": "CAC.PA", "name": "Lyxor CAC 40 ETF", "type": "etf", "market": "euronext_paris", "country": "FR", "sector": "Indice", "index_membership": [], "currency": "EUR"},
+    {"ticker": "CW8.PA", "name": "Amundi MSCI World ETF", "type": "etf", "market": "euronext_paris", "country": "FR", "sector": "Indice", "index_membership": [], "currency": "EUR"},
+    {"ticker": "ESE.PA", "name": "BNP Easy S&P 500 ETF", "type": "etf", "market": "euronext_paris", "country": "FR", "sector": "Indice", "index_membership": [], "currency": "EUR"},
+    {"ticker": "PAEEM.PA", "name": "Amundi ETF MSCI EM", "type": "etf", "market": "euronext_paris", "country": "FR", "sector": "Émergents", "index_membership": [], "currency": "EUR"},
+    {"ticker": "PANX.PA", "name": "Amundi Nasdaq-100 ETF", "type": "etf", "market": "euronext_paris", "country": "FR", "sector": "Indice", "index_membership": [], "currency": "EUR"},
+    {"ticker": "TNO.PA", "name": "Lyxor Euro Stoxx 50 ETF", "type": "etf", "market": "euronext_paris", "country": "FR", "sector": "Indice", "index_membership": [], "currency": "EUR"},
+    {"ticker": "EWLD.PA", "name": "Lyxor MSCI World ETF", "type": "etf", "market": "euronext_paris", "country": "FR", "sector": "Indice", "index_membership": [], "currency": "EUR"},
+    {"ticker": "LQQ.PA", "name": "Lyxor Nasdaq-100 x2 ETF", "type": "etf", "market": "euronext_paris", "country": "FR", "sector": "Levier", "index_membership": [], "currency": "EUR"},
+    {"ticker": "CL2.PA", "name": "Amundi ETF Lev CAC 40", "type": "etf", "market": "euronext_paris", "country": "FR", "sector": "Levier", "index_membership": [], "currency": "EUR"},
+    {"ticker": "BX4.PA", "name": "Lyxor CAC 40 Bear x2 ETF", "type": "etf", "market": "euronext_paris", "country": "FR", "sector": "Short", "index_membership": [], "currency": "EUR"},
+]
+
+MARKET_LABELS = {
+    "euronext_paris": "Euronext Paris",
+    "euronext_amsterdam": "Euronext Amsterdam",
+    "euronext_brussels": "Euronext Bruxelles",
+    "xetra": "XETRA (Francfort)",
+    "lse": "London Stock Exchange",
+    "borsa_italiana": "Borsa Italiana"
+}
+
+COUNTRY_LABELS = {
+    "FR": "France",
+    "DE": "Allemagne",
+    "NL": "Pays-Bas",
+    "BE": "Belgique",
+    "IT": "Italie",
+    "ES": "Espagne",
+    "GB": "Royaume-Uni"
+}
+
+@assets_router.get("/seed")
+async def seed_assets(user: dict = Depends(get_current_user)):
+    """Seed the database with European regulated assets (Admin only)"""
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    inserted = 0
+    updated = 0
+    
+    for asset_data in EUROPEAN_ASSETS_SEED:
+        existing = await db.regulated_assets.find_one({"ticker": asset_data["ticker"]})
+        
+        if existing:
+            await db.regulated_assets.update_one(
+                {"ticker": asset_data["ticker"]},
+                {"$set": {**asset_data, "updated_at": datetime.now(timezone.utc).isoformat()}}
+            )
+            updated += 1
+        else:
+            asset_data["id"] = f"asset_{uuid.uuid4().hex[:12]}"
+            asset_data["is_active"] = True
+            asset_data["created_at"] = datetime.now(timezone.utc).isoformat()
+            asset_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+            await db.regulated_assets.insert_one(asset_data)
+            inserted += 1
+    
+    return {"message": f"Seed complete: {inserted} inserted, {updated} updated", "total": len(EUROPEAN_ASSETS_SEED)}
+
+@assets_router.get("/list")
+async def list_assets(
+    search: Optional[str] = None,
+    type: Optional[str] = None,
+    market: Optional[str] = None,
+    country: Optional[str] = None,
+    sector: Optional[str] = None,
+    index: Optional[str] = None,
+    page: int = 1,
+    per_page: int = 50,
+    with_prices: bool = False,
+    user: dict = Depends(get_current_user)
+):
+    """List all regulated assets with filters"""
+    import yfinance as yf
+    
+    query = {"is_active": True}
+    
+    if search:
+        query["$or"] = [
+            {"ticker": {"$regex": search, "$options": "i"}},
+            {"name": {"$regex": search, "$options": "i"}}
+        ]
+    
+    if type:
+        query["type"] = type
+    
+    if market:
+        query["market"] = market
+    
+    if country:
+        query["country"] = country
+    
+    if sector:
+        query["sector"] = {"$regex": sector, "$options": "i"}
+    
+    if index:
+        query["index_membership"] = index
+    
+    total = await db.regulated_assets.count_documents(query)
+    
+    skip = (page - 1) * per_page
+    cursor = db.regulated_assets.find(query, {"_id": 0}).skip(skip).limit(per_page).sort("ticker", 1)
+    assets = await cursor.to_list(length=per_page)
+    
+    # Optionally fetch live prices
+    if with_prices and assets:
+        tickers = [a["ticker"] for a in assets]
+        try:
+            data = yf.download(tickers, period="2d", progress=False, threads=True)
+            for asset in assets:
+                ticker = asset["ticker"]
+                try:
+                    if len(tickers) == 1:
+                        close = data["Close"].iloc[-1] if len(data) > 0 else None
+                        prev_close = data["Close"].iloc[-2] if len(data) > 1 else None
+                    else:
+                        close = data["Close"][ticker].iloc[-1] if ticker in data["Close"].columns and len(data) > 0 else None
+                        prev_close = data["Close"][ticker].iloc[-2] if ticker in data["Close"].columns and len(data) > 1 else None
+                    
+                    if close and not pd.isna(close):
+                        asset["current_price"] = round(float(close), 2)
+                        if prev_close and not pd.isna(prev_close):
+                            change = ((close - prev_close) / prev_close) * 100
+                            asset["change_percent"] = round(float(change), 2)
+                except Exception:
+                    pass
+        except Exception as e:
+            logger.warning(f"Price fetch error: {e}")
+    
+    return {
+        "assets": assets,
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "filters": {
+            "search": search,
+            "type": type,
+            "market": market,
+            "country": country,
+            "sector": sector,
+            "index": index
+        }
+    }
+
+@assets_router.get("/filters")
+async def get_asset_filters(user: dict = Depends(get_current_user)):
+    """Get available filter options"""
+    types = await db.regulated_assets.distinct("type", {"is_active": True})
+    markets = await db.regulated_assets.distinct("market", {"is_active": True})
+    countries = await db.regulated_assets.distinct("country", {"is_active": True})
+    sectors = await db.regulated_assets.distinct("sector", {"is_active": True})
+    indices = await db.regulated_assets.distinct("index_membership", {"is_active": True})
+    
+    return {
+        "types": [{"value": t, "label": t.upper()} for t in types if t],
+        "markets": [{"value": m, "label": MARKET_LABELS.get(m, m)} for m in markets if m],
+        "countries": [{"value": c, "label": COUNTRY_LABELS.get(c, c)} for c in countries if c],
+        "sectors": sorted([s for s in sectors if s]),
+        "indices": sorted([i for i in indices if i])
+    }
+
+@assets_router.get("/{asset_id}")
+async def get_asset(asset_id: str, user: dict = Depends(get_current_user)):
+    """Get a single asset by ID"""
+    asset = await db.regulated_assets.find_one({"id": asset_id}, {"_id": 0})
+    if not asset:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    return asset
+
+@assets_router.post("/create")
+async def create_asset(asset: RegulatedAssetCreate, user: dict = Depends(get_current_user)):
+    """Create a new regulated asset (Admin only)"""
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    existing = await db.regulated_assets.find_one({"ticker": asset.ticker})
+    if existing:
+        raise HTTPException(status_code=400, detail="Asset with this ticker already exists")
+    
+    asset_dict = asset.model_dump()
+    asset_dict["id"] = f"asset_{uuid.uuid4().hex[:12]}"
+    asset_dict["is_active"] = True
+    asset_dict["created_at"] = datetime.now(timezone.utc).isoformat()
+    asset_dict["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.regulated_assets.insert_one(asset_dict)
+    
+    if "_id" in asset_dict:
+        del asset_dict["_id"]
+    return asset_dict
+
+@assets_router.put("/{asset_id}")
+async def update_asset(asset_id: str, asset: RegulatedAssetUpdate, user: dict = Depends(get_current_user)):
+    """Update an existing asset (Admin only)"""
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    existing = await db.regulated_assets.find_one({"id": asset_id})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    
+    update_data = {k: v for k, v in asset.model_dump().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.regulated_assets.update_one({"id": asset_id}, {"$set": update_data})
+    
+    updated = await db.regulated_assets.find_one({"id": asset_id}, {"_id": 0})
+    return updated
+
+@assets_router.delete("/{asset_id}")
+async def delete_asset(asset_id: str, user: dict = Depends(get_current_user)):
+    """Delete an asset (soft delete, Admin only)"""
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    result = await db.regulated_assets.update_one(
+        {"id": asset_id},
+        {"$set": {"is_active": False, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    
+    return {"message": "Asset deleted successfully"}
+
+@assets_router.get("/stats/summary")
+async def get_assets_stats(user: dict = Depends(get_current_user)):
+    """Get summary statistics for assets"""
+    total = await db.regulated_assets.count_documents({"is_active": True})
+    by_type = await db.regulated_assets.aggregate([
+        {"$match": {"is_active": True}},
+        {"$group": {"_id": "$type", "count": {"$sum": 1}}}
+    ]).to_list(length=100)
+    by_country = await db.regulated_assets.aggregate([
+        {"$match": {"is_active": True}},
+        {"$group": {"_id": "$country", "count": {"$sum": 1}}}
+    ]).to_list(length=100)
+    by_market = await db.regulated_assets.aggregate([
+        {"$match": {"is_active": True}},
+        {"$group": {"_id": "$market", "count": {"$sum": 1}}}
+    ]).to_list(length=100)
+    
+    return {
+        "total": total,
+        "by_type": {item["_id"]: item["count"] for item in by_type if item["_id"]},
+        "by_country": {item["_id"]: item["count"] for item in by_country if item["_id"]},
+        "by_market": {MARKET_LABELS.get(item["_id"], item["_id"]): item["count"] for item in by_market if item["_id"]}
+    }
+
 # Include routers
 api_router.include_router(auth_router)
 api_router.include_router(consensus_router)
+api_router.include_router(assets_router)
 app.include_router(api_router)
 
 app.add_middleware(
