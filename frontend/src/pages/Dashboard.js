@@ -10,7 +10,7 @@ import axios from 'axios';
 import {
   BarChart3, Sun, Moon, LogOut, Search, History, Loader2, TrendingUp, TrendingDown, Minus,
   Clock, Brain, ChevronRight, Trash2, ExternalLink, User, Star, RefreshCw, ListOrdered,
-  FileSearch, LineChart, Zap, Activity, GitCompare, Globe, Database
+  FileSearch, LineChart, Zap, Activity, GitCompare, Globe, Database, Layers
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -315,6 +315,11 @@ const Dashboard = () => {
             <Link to="/assets">
               <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
                 <Database className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Actifs EU</span>
+              </Button>
+            </Link>
+            <Link to="/secteurs">
+              <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
+                <Layers className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Secteurs</span>
               </Button>
             </Link>
           </nav>

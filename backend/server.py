@@ -40,6 +40,7 @@ api_router = APIRouter(prefix="/api")
 auth_router = APIRouter(prefix="/auth", tags=["Authentication"])
 consensus_router = APIRouter(prefix="/consensus", tags=["Consensus"])
 assets_router = APIRouter(prefix="/assets", tags=["Regulated Assets"])
+sectors_router = APIRouter(prefix="/sectors", tags=["Sector Analysis"])
 
 security = HTTPBearer(auto_error=False)
 
@@ -2391,10 +2392,236 @@ async def get_assets_stats(user: dict = Depends(get_current_user)):
         "by_market": {MARKET_LABELS.get(item["_id"], item["_id"]): item["count"] for item in by_market if item["_id"]}
     }
 
+# ============ SECTOR ANALYSIS ============
+
+sector_analysis_status = {"running": False}
+
+async def _search_sector_news() -> str:
+    """Search for global sector news using DuckDuckGo"""
+    from ddgs import DDGS
+    
+    month_year = datetime.now().strftime('%B %Y')
+    queries = [
+        f"stock market sectors performance today bullish bearish {month_year}",
+        f"best performing sectors stock market this week {month_year}",
+        f"worst performing sectors stock market decline {month_year}",
+        f"sector rotation trends global economy {month_year}",
+        f"technology energy healthcare finance sector outlook {month_year}",
+    ]
+    
+    all_results = []
+    ddgs = DDGS()
+    for q in queries:
+        try:
+            results = list(ddgs.text(q, max_results=5))
+            all_results.extend(results)
+        except Exception:
+            pass
+    
+    if not all_results:
+        return ""
+    
+    news_text = "--- ACTUALITÉS SECTORIELLES EN DIRECT ---\n"
+    seen = set()
+    for r in all_results:
+        title = r.get('title', '')
+        if title and title not in seen:
+            seen.add(title)
+            news_text += f"• {title}\n  {r.get('body', '')[:400]}\n  Source: {r.get('href', '')}\n\n"
+    return news_text
+
+
+async def _analyze_sectors_with_model(model_key: str, news_context: str) -> dict:
+    """Call a single AI model to analyze sector trends"""
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    import json
+    import re
+    
+    model_configs = {
+        "gpt-5.2": ("openai", "gpt-5.2"),
+        "gemini-3-flash": ("gemini", "gemini-3-flash-preview"),
+        "claude-sonnet-4.5": ("anthropic", "claude-sonnet-4-5-20250929")
+    }
+    
+    provider, model_name = model_configs.get(model_key, ("openai", "gpt-5.2"))
+    
+    system_prompt = """Tu es un analyste financier expert spécialisé dans l'analyse sectorielle mondiale.
+
+À partir des actualités fournies, identifie les secteurs HAUSSIERS (bullish) et BAISSIERS (bearish).
+
+Réponds en JSON strict :
+{
+    "bullish": [
+        {"sector": "Nom du secteur", "reason": "Explication détaillée (2-3 phrases) avec des données concrètes tirées des actualités"},
+        ...
+    ],
+    "bearish": [
+        {"sector": "Nom du secteur", "reason": "Explication détaillée (2-3 phrases) avec des données concrètes tirées des actualités"},
+        ...
+    ]
+}
+
+Règles :
+- Liste 4 à 8 secteurs haussiers et 4 à 8 secteurs baissiers
+- Base tes analyses UNIQUEMENT sur les actualités fournies
+- Donne des raisons concrètes avec des chiffres quand disponibles
+- Secteurs exemples : Technologie, Énergie, Santé, Finance, Immobilier, Consommation, Industrie, Matériaux, Télécoms, Utilities, Défense, Luxe, Automobile, Semi-conducteurs, etc."""
+    
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"sectors_{model_key}_{uuid.uuid4().hex[:8]}",
+            system_message=system_prompt
+        ).with_model(provider, model_name)
+        
+        user_prompt = f"""Analyse les actualités sectorielles ci-dessous et identifie les secteurs haussiers et baissiers avec explications détaillées.
+
+{news_context}
+
+Réponds en JSON avec les secteurs haussiers (bullish) et baissiers (bearish)."""
+        
+        response_text = await chat.send_message(UserMessage(text=user_prompt))
+        
+        json_match = re.search(r'\{[\s\S]*\}', response_text)
+        if json_match:
+            return json.loads(json_match.group())
+    except Exception as e:
+        logger.error(f"Sector analysis with {model_key} failed: {e}")
+    
+    return {"bullish": [], "bearish": []}
+
+
+async def _combine_sector_results(model_results: list, news_context: str) -> dict:
+    """Use GPT-5.2 to combine and synthesize results from all 3 models"""
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    import json
+    import re
+    
+    combined_input = ""
+    for i, (model_name, result) in enumerate(model_results):
+        combined_input += f"\n--- Analyse de {model_name} ---\n"
+        combined_input += f"Haussiers: {json.dumps(result.get('bullish', []), ensure_ascii=False)}\n"
+        combined_input += f"Baissiers: {json.dumps(result.get('bearish', []), ensure_ascii=False)}\n"
+    
+    system_prompt = """Tu es un analyste financier senior. Tu reçois les analyses sectorielles de 3 modèles IA différents.
+
+Ton rôle : combiner, synthétiser et produire un résultat final consolidé.
+
+Réponds en JSON strict :
+{
+    "bullish": [
+        {"sector": "Nom du secteur", "score": 8, "reason": "Synthèse des 3 analyses en 2-3 phrases avec données concrètes", "sources_count": 2}
+    ],
+    "bearish": [
+        {"sector": "Nom du secteur", "score": 3, "reason": "Synthèse des 3 analyses en 2-3 phrases avec données concrètes", "sources_count": 2}
+    ],
+    "summary": "Résumé global de 2-3 phrases sur les tendances sectorielles du moment"
+}
+
+Règles :
+- score : 1 (très baissier) à 10 (très haussier) — les haussiers doivent avoir score >= 6, les baissiers <= 4
+- sources_count : nombre de modèles qui ont mentionné ce secteur (1, 2 ou 3)
+- Priorise les secteurs mentionnés par plusieurs modèles (consensus fort)
+- Trie les haussiers par score décroissant, les baissiers par score croissant
+- Maximum 8 secteurs par catégorie
+- Le summary doit être informatif et synthétique"""
+    
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"sectors_combine_{uuid.uuid4().hex[:8]}",
+            system_message=system_prompt
+        ).with_model("openai", "gpt-5.2")
+        
+        user_prompt = f"""Voici les analyses sectorielles de 3 modèles IA basées sur les actualités en direct :
+
+{combined_input}
+
+Combine et synthétise ces analyses pour produire un résultat final consolidé avec scores et explications."""
+        
+        response_text = await chat.send_message(UserMessage(text=user_prompt))
+        
+        json_match = re.search(r'\{[\s\S]*\}', response_text)
+        if json_match:
+            return json.loads(json_match.group())
+    except Exception as e:
+        logger.error(f"Sector combination failed: {e}")
+    
+    return {"bullish": [], "bearish": [], "summary": "Erreur lors de la synthèse"}
+
+
+@sectors_router.get("/latest")
+async def get_latest_sector_analysis(user: dict = Depends(get_current_user)):
+    """Get the latest cached sector analysis"""
+    result = await db.sector_analyses.find_one(
+        {},
+        {"_id": 0},
+        sort=[("created_at", -1)]
+    )
+    if not result:
+        return {"data": None, "message": "Aucune analyse disponible. Lancez une analyse."}
+    return {"data": result}
+
+
+@sectors_router.post("/analyze")
+async def analyze_sectors(user: dict = Depends(get_current_user)):
+    """Start sector analysis as background task"""
+    if sector_analysis_status["running"]:
+        return {"message": "Analyse déjà en cours...", "status": "running"}
+    
+    asyncio.create_task(_run_sector_analysis(user["user_id"]))
+    return {"message": "Analyse sectorielle lancée en arrière-plan", "status": "started"}
+
+
+async def _run_sector_analysis(user_id: str):
+    """Background task: web search → 3 models → GPT-5.2 combination → cache"""
+    sector_analysis_status["running"] = True
+    try:
+        # Step 1: Web search for sector news
+        news_context = await _search_sector_news()
+        if not news_context:
+            logger.error("No sector news found")
+            return
+        
+        # Step 2: Run all 3 models in parallel
+        models = ["gpt-5.2", "gemini-3-flash", "claude-sonnet-4.5"]
+        raw_results = await asyncio.gather(
+            *[_analyze_sectors_with_model(m, news_context) for m in models]
+        )
+        model_results = list(zip(models, raw_results))
+        
+        # Step 3: GPT-5.2 combines results
+        final_result = await _combine_sector_results(model_results, news_context)
+        
+        # Step 4: Cache in MongoDB
+        doc = {
+            "bullish": final_result.get("bullish", []),
+            "bearish": final_result.get("bearish", []),
+            "summary": final_result.get("summary", ""),
+            "models_used": models,
+            "model_raw_results": {m: r for m, r in model_results},
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "user_id": user_id
+        }
+        await db.sector_analyses.insert_one(doc)
+        logger.info("Sector analysis completed and cached")
+    except Exception as e:
+        logger.error(f"Sector analysis failed: {e}")
+    finally:
+        sector_analysis_status["running"] = False
+
+
+@sectors_router.get("/status")
+async def get_sector_status(user: dict = Depends(get_current_user)):
+    """Check if analysis is running"""
+    return {"running": sector_analysis_status["running"]}
+
+
 # Include routers
 api_router.include_router(auth_router)
 api_router.include_router(consensus_router)
 api_router.include_router(assets_router)
+api_router.include_router(sectors_router)
 app.include_router(api_router)
 
 app.add_middleware(

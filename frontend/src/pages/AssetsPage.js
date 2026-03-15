@@ -32,7 +32,8 @@ import {
   X,
   ArrowUpDown,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  Layers
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -347,6 +348,11 @@ const AssetsPage = () => {
             <Button variant="secondary" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 bg-primary/10 border border-primary/20 text-primary text-caption sm:text-body-sm">
               <Database className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Actifs EU</span>
             </Button>
+            <Link to="/secteurs">
+              <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
+                <Layers className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Secteurs</span>
+              </Button>
+            </Link>
           </nav>
 
           <div className="flex items-center gap-1 sm:gap-3">
