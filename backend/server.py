@@ -2032,6 +2032,54 @@ async def scrape_assets(user: dict = Depends(get_current_user)):
         logger.error(f"Scraping error: {e}")
         raise HTTPException(status_code=500, detail=f"Scraping failed: {str(e)}")
 
+@assets_router.get("/scrape-etfs")
+async def scrape_etfs(user: dict = Depends(get_current_user)):
+    """Scrape European ETFs via yfinance (Admin only) - This may take several minutes"""
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    from scraper import scrape_etfs_via_yfinance
+    
+    try:
+        logger.info("Starting ETF scraping via yfinance...")
+        etfs = scrape_etfs_via_yfinance()
+        
+        inserted = 0
+        updated = 0
+        
+        for etf_data in etfs:
+            existing = await db.regulated_assets.find_one({"ticker": etf_data["ticker"]})
+            
+            if existing:
+                await db.regulated_assets.update_one(
+                    {"ticker": etf_data["ticker"]},
+                    {"$set": {**etf_data, "updated_at": datetime.now(timezone.utc).isoformat()}}
+                )
+                updated += 1
+            else:
+                etf_data["id"] = f"asset_{uuid.uuid4().hex[:12]}"
+                etf_data["is_active"] = True
+                etf_data["created_at"] = datetime.now(timezone.utc).isoformat()
+                etf_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+                await db.regulated_assets.insert_one(etf_data)
+                inserted += 1
+        
+        # Count by country
+        by_country = {}
+        for e in etfs:
+            c = e['country']
+            by_country[c] = by_country.get(c, 0) + 1
+        
+        return {
+            "message": f"ETF scraping complete: {inserted} inserted, {updated} updated",
+            "total_scraped": len(etfs),
+            "by_country": by_country
+        }
+    
+    except Exception as e:
+        logger.error(f"ETF scraping error: {e}")
+        raise HTTPException(status_code=500, detail=f"ETF scraping failed: {str(e)}")
+
 @assets_router.get("/list")
 async def list_assets(
     search: Optional[str] = None,

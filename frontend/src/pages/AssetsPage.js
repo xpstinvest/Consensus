@@ -56,6 +56,7 @@ const AssetsPage = () => {
   const [loading, setLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [scraping, setScraping] = useState(false);
+  const [scrapingEtfs, setScrapingEtfs] = useState(false);
   const [chartSymbol, setChartSymbol] = useState(null);
   
   // Pagination
@@ -168,14 +169,14 @@ const AssetsPage = () => {
 
   const handleScrape = async () => {
     setScraping(true);
-    toast.info('Scraping en cours... Cela peut prendre plusieurs minutes.');
+    toast.info('Scraping des actions en cours... Cela peut prendre plusieurs minutes.');
     try {
       const response = await axios.get(`${API}/assets/scrape`, {
         headers: getAuthHeaders(),
         withCredentials: true,
         timeout: 300000 // 5 minutes timeout
       });
-      toast.success(`${response.data.message} (${response.data.total_scraped} actifs)`);
+      toast.success(`${response.data.message} (${response.data.total_scraped} actions)`);
       fetchAssets();
       fetchStats();
       fetchFilters();
@@ -183,6 +184,26 @@ const AssetsPage = () => {
       toast.error(error.response?.data?.detail || 'Erreur lors du scraping');
     } finally {
       setScraping(false);
+    }
+  };
+
+  const handleScrapeEtfs = async () => {
+    setScrapingEtfs(true);
+    toast.info('Scraping des ETFs en cours... Cela peut prendre 1-2 minutes.');
+    try {
+      const response = await axios.get(`${API}/assets/scrape-etfs`, {
+        headers: getAuthHeaders(),
+        withCredentials: true,
+        timeout: 300000 // 5 minutes timeout
+      });
+      toast.success(`${response.data.message} (${response.data.total_scraped} ETFs)`);
+      fetchAssets();
+      fetchStats();
+      fetchFilters();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Erreur lors du scraping ETFs');
+    } finally {
+      setScrapingEtfs(false);
     }
   };
 
@@ -304,7 +325,7 @@ const AssetsPage = () => {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               {user?.role === 'admin' && (
                 <>
                   <Button 
@@ -327,7 +348,18 @@ const AssetsPage = () => {
                     data-testid="scrape-btn"
                   >
                     {scraping ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Globe className="w-4 h-4 mr-1" />}
-                    Scraper Web
+                    Actions
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={handleScrapeEtfs}
+                    disabled={scrapingEtfs}
+                    className="text-caption sm:text-body-sm"
+                    data-testid="scrape-etfs-btn"
+                  >
+                    {scrapingEtfs ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <TrendingUp className="w-4 h-4 mr-1" />}
+                    ETFs
                   </Button>
                 </>
               )}
