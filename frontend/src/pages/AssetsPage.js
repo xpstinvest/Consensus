@@ -108,6 +108,14 @@ const AssetsPage = () => {
     }
   }, [token]);
 
+  // Server-side sortable fields (MongoDB fields)
+  const serverSortFields = ['ticker', 'name', 'type', 'country', 'sector', 'market'];
+  const isServerSort = serverSortFields.includes(sortBy);
+
+  // Determine which sort params to send to server
+  const serverSortBy = isServerSort ? sortBy : 'ticker';
+  const serverSortOrder = isServerSort ? sortOrder : 'asc';
+
   const fetchAssets = useCallback(async () => {
     setLoading(true);
     try {
@@ -121,8 +129,8 @@ const AssetsPage = () => {
       params.append('page', page);
       params.append('per_page', perPage);
       params.append('variation_period', variationPeriod);
-      params.append('sort_by', sortBy);
-      params.append('sort_order', sortOrder);
+      params.append('sort_by', serverSortBy);
+      params.append('sort_order', serverSortOrder);
 
       const response = await axios.get(`${API}/assets/list?${params.toString()}`, {
         headers: getAuthHeaders(),
@@ -137,7 +145,7 @@ const AssetsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [search, type, market, country, sector, index, page, variationPeriod, sortBy, sortOrder, token]);
+  }, [search, type, market, country, sector, index, page, variationPeriod, serverSortBy, serverSortOrder, token]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -246,8 +254,31 @@ const AssetsPage = () => {
       setSortBy(column);
       setSortOrder('asc');
     }
-    setPage(1);
+    // Only reset page for server-side sorts
+    if (serverSortFields.includes(column)) {
+      setPage(1);
+    }
   };
+
+  // Client-side sorting for price/change columns
+  const displayAssets = (() => {
+    if (isServerSort) return assets;
+    const sorted = [...assets];
+    if (sortBy === 'price') {
+      sorted.sort((a, b) => {
+        const va = a.current_price ?? -Infinity;
+        const vb = b.current_price ?? -Infinity;
+        return sortOrder === 'asc' ? va - vb : vb - va;
+      });
+    } else if (sortBy === 'change') {
+      sorted.sort((a, b) => {
+        const va = a.change_percent ?? -Infinity;
+        const vb = b.change_percent ?? -Infinity;
+        return sortOrder === 'asc' ? va - vb : vb - va;
+      });
+    }
+    return sorted;
+  })();
 
   const SortIcon = ({ column }) => {
     if (sortBy !== column) return <ArrowUpDown className="w-3 h-3 opacity-40" />;
@@ -539,7 +570,7 @@ const AssetsPage = () => {
             </div>
           </div>
 
-          {loading ? (
+          {loading && assets.length === 0 ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />
             </div>
@@ -554,7 +585,12 @@ const AssetsPage = () => {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto relative">
+              {loading && (
+                <div className="absolute inset-0 bg-background/60 z-10 flex items-center justify-center">
+                  <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                </div>
+              )}
               <table className="w-full" data-testid="assets-table">
                 <thead>
                   <tr className="border-b border-border">
@@ -586,7 +622,7 @@ const AssetsPage = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {assets.map((asset, idx) => (
+                  {displayAssets.map((asset, idx) => (
                     <tr 
                       key={asset.id || idx} 
                       className="border-b border-border/50 hover:bg-secondary/30 transition-colors"

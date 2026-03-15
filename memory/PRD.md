@@ -11,7 +11,7 @@ Application en francais permettant de generer une liste de titres financiers en 
 5. **Dual Scoring** - Score Marche (IA) + Score Technique (algorithmique)
 6. **Regulated Assets Explorer** - Liste de 1400+ actifs EU/FR avec prix live, variations, tri par colonnes
 7. **Mobile Responsive Design**
-8. **Column Sorting** - Tri du tableau des actifs par colonnes (ticker, nom, type, pays, secteur, prix, variation)
+8. **Column Sorting** - Tri du tableau des actifs: serveur (ticker, nom, type, pays, secteur) + client (prix, variation)
 
 ## Auth
 - JWT custom auth
@@ -55,7 +55,7 @@ Application en francais permettant de generer une liste de titres financiers en 
 - [x] Web Scraping (stocks + ETFs)
 - [x] Live Prices + Variations
 - [x] Mobile Responsive
-- [x] Column Sorting for Assets Table (2026-03-15)
+- [x] Column Sorting (2026-03-15) - Server sort for text fields, client sort for price/change
 
 ## Backlog
 - P1: Export PDF/CSV
