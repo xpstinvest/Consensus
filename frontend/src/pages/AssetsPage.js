@@ -65,6 +65,8 @@ const AssetsPage = () => {
   const [scraping, setScraping] = useState(false);
   const [scrapingEtfs, setScrapingEtfs] = useState(false);
   const [chartSymbol, setChartSymbol] = useState(null);
+  const [updatingPrices, setUpdatingPrices] = useState(false);
+  const [priceStatus, setPriceStatus] = useState(null);
   
   // Pagination
   const [page, setPage] = useState(1);
@@ -108,14 +110,6 @@ const AssetsPage = () => {
     }
   }, [token]);
 
-  // Server-side sortable fields (MongoDB fields)
-  const serverSortFields = ['ticker', 'name', 'type', 'country', 'sector', 'market'];
-  const isServerSort = serverSortFields.includes(sortBy);
-
-  // Determine which sort params to send to server
-  const serverSortBy = isServerSort ? sortBy : 'ticker';
-  const serverSortOrder = isServerSort ? sortOrder : 'asc';
-
   const fetchAssets = useCallback(async () => {
     setLoading(true);
     try {
@@ -129,8 +123,8 @@ const AssetsPage = () => {
       params.append('page', page);
       params.append('per_page', perPage);
       params.append('variation_period', variationPeriod);
-      params.append('sort_by', serverSortBy);
-      params.append('sort_order', serverSortOrder);
+      params.append('sort_by', sortBy);
+      params.append('sort_order', sortOrder);
 
       const response = await axios.get(`${API}/assets/list?${params.toString()}`, {
         headers: getAuthHeaders(),
@@ -139,13 +133,16 @@ const AssetsPage = () => {
       
       setAssets(response.data.assets);
       setTotal(response.data.total);
+      if (response.data.price_updated_at) {
+        setPriceStatus(prev => ({ ...prev, last_updated: response.data.price_updated_at }));
+      }
     } catch (error) {
       console.error('Error fetching assets:', error);
       toast.error('Erreur lors du chargement des actifs');
     } finally {
       setLoading(false);
     }
-  }, [search, type, market, country, sector, index, page, variationPeriod, serverSortBy, serverSortOrder, token]);
+  }, [search, type, market, country, sector, index, page, variationPeriod, sortBy, sortOrder, token]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -224,6 +221,37 @@ const AssetsPage = () => {
     }
   };
 
+  const handleUpdatePrices = async () => {
+    setUpdatingPrices(true);
+    toast.info('Mise à jour des prix en arrière-plan...');
+    try {
+      await axios.post(`${API}/assets/update-prices`, {}, {
+        headers: getAuthHeaders(),
+        withCredentials: true
+      });
+      toast.success('Mise à jour des prix lancée ! Rechargez dans quelques minutes.');
+      // Poll for status
+      const pollInterval = setInterval(async () => {
+        try {
+          const res = await axios.get(`${API}/assets/price-status`, {
+            headers: getAuthHeaders(),
+            withCredentials: true
+          });
+          setPriceStatus(res.data);
+          if (!res.data.update_running) {
+            clearInterval(pollInterval);
+            setUpdatingPrices(false);
+            toast.success(`Prix mis à jour pour ${res.data.cached_count} actifs`);
+            fetchAssets();
+          }
+        } catch { /* ignore polling errors */ }
+      }, 5000);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Erreur lors de la mise à jour des prix');
+      setUpdatingPrices(false);
+    }
+  };
+
   const addToWatchlist = async (ticker) => {
     try {
       await axios.post(
@@ -254,31 +282,8 @@ const AssetsPage = () => {
       setSortBy(column);
       setSortOrder('asc');
     }
-    // Only reset page for server-side sorts
-    if (serverSortFields.includes(column)) {
-      setPage(1);
-    }
+    setPage(1);
   };
-
-  // Client-side sorting for price/change columns
-  const displayAssets = (() => {
-    if (isServerSort) return assets;
-    const sorted = [...assets];
-    if (sortBy === 'price') {
-      sorted.sort((a, b) => {
-        const va = a.current_price ?? -Infinity;
-        const vb = b.current_price ?? -Infinity;
-        return sortOrder === 'asc' ? va - vb : vb - va;
-      });
-    } else if (sortBy === 'change') {
-      sorted.sort((a, b) => {
-        const va = a.change_percent ?? -Infinity;
-        const vb = b.change_percent ?? -Infinity;
-        return sortOrder === 'asc' ? va - vb : vb - va;
-      });
-    }
-    return sorted;
-  })();
 
   const SortIcon = ({ column }) => {
     if (sortBy !== column) return <ArrowUpDown className="w-3 h-3 opacity-40" />;
@@ -416,19 +421,35 @@ const AssetsPage = () => {
                     {scrapingEtfs ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <TrendingUp className="w-4 h-4 mr-1" />}
                     ETFs
                   </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={handleUpdatePrices}
+                    disabled={updatingPrices}
+                    className="text-caption sm:text-body-sm border-primary/30 text-primary"
+                    data-testid="update-prices-btn"
+                  >
+                    {updatingPrices ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <RefreshCw className="w-4 h-4 mr-1" />}
+                    {updatingPrices && priceStatus ? `Prix ${priceStatus.progress}/${priceStatus.total}` : 'Maj Prix'}
+                  </Button>
                 </>
               )}
             </div>
           </div>
 
-          {/* Stats badges */}
+          {/* Stats badges + price freshness */}
           {stats && (
-            <div className="flex flex-wrap gap-2 mt-4">
+            <div className="flex flex-wrap items-center gap-2 mt-4">
               {Object.entries(stats.by_country || {}).map(([key, value]) => (
                 <span key={key} className="badge-neutral text-[10px] sm:text-mono-sm">
                   {key}: {value}
                 </span>
               ))}
+              {priceStatus?.last_updated && (
+                <span className="badge-neutral text-[10px] sm:text-mono-sm border-primary/20 text-primary">
+                  Prix: {new Date(priceStatus.last_updated).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -622,7 +643,7 @@ const AssetsPage = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {displayAssets.map((asset, idx) => (
+                  {assets.map((asset, idx) => (
                     <tr 
                       key={asset.id || idx} 
                       className="border-b border-border/50 hover:bg-secondary/30 transition-colors"

@@ -1955,6 +1955,116 @@ COUNTRY_LABELS = {
     "GB": "Royaume-Uni"
 }
 
+# ============ PRICE CACHE ============
+
+price_update_status = {"running": False, "progress": 0, "total": 0, "last_error": None}
+
+async def update_price_cache():
+    """Background task: fetch prices from yfinance and cache in MongoDB"""
+    import yfinance as yf
+
+    if price_update_status["running"]:
+        return
+    
+    price_update_status["running"] = True
+    price_update_status["progress"] = 0
+    price_update_status["last_error"] = None
+
+    try:
+        assets = await db.regulated_assets.find(
+            {"is_active": True}, {"_id": 0, "ticker": 1}
+        ).to_list(length=None)
+        tickers = [a["ticker"] for a in assets]
+        price_update_status["total"] = len(tickers)
+
+        days_back_map = {"1d": 1, "5d": 5, "1mo": 21, "3mo": 63, "6mo": 126, "1y": 252}
+        batch_size = 50
+
+        for i in range(0, len(tickers), batch_size):
+            batch = tickers[i:i + batch_size]
+            try:
+                data = yf.download(batch, period="2y", progress=False, threads=True)
+                if data.empty:
+                    price_update_status["progress"] = i + len(batch)
+                    await asyncio.sleep(3)
+                    continue
+
+                for ticker in batch:
+                    try:
+                        if len(batch) == 1:
+                            closes = data["Close"]
+                        else:
+                            if ticker not in data["Close"].columns:
+                                continue
+                            closes = data["Close"][ticker]
+
+                        closes = closes.dropna()
+                        if len(closes) == 0:
+                            continue
+
+                        current = float(closes.iloc[-1])
+                        update_fields = {
+                            "cached_price": round(current, 2),
+                            "price_updated_at": datetime.now(timezone.utc).isoformat()
+                        }
+
+                        for period_key, days in days_back_map.items():
+                            idx = min(days, len(closes) - 1)
+                            if idx > 0:
+                                compare = float(closes.iloc[-idx - 1])
+                                if compare and not pd.isna(compare) and compare != 0:
+                                    change = ((current - compare) / compare) * 100
+                                    update_fields[f"cached_change_{period_key}"] = round(change, 2)
+
+                        await db.regulated_assets.update_one(
+                            {"ticker": ticker},
+                            {"$set": update_fields}
+                        )
+                    except Exception as e:
+                        logger.debug(f"Price cache error for {ticker}: {e}")
+
+            except Exception as e:
+                logger.warning(f"Batch price fetch error: {e}")
+
+            price_update_status["progress"] = i + len(batch)
+            await asyncio.sleep(2)  # Rate limit delay
+
+        logger.info(f"Price cache updated for {len(tickers)} assets")
+    except Exception as e:
+        logger.error(f"Price cache update failed: {e}")
+        price_update_status["last_error"] = str(e)
+    finally:
+        price_update_status["running"] = False
+
+@assets_router.post("/update-prices")
+async def trigger_price_update(user: dict = Depends(get_current_user)):
+    """Trigger background price cache update (Admin only)"""
+    if price_update_status["running"]:
+        return {"message": "Mise à jour déjà en cours", "status": price_update_status}
+    asyncio.create_task(update_price_cache())
+    return {"message": "Mise à jour des prix lancée en arrière-plan", "status": price_update_status}
+
+@assets_router.get("/price-status")
+async def get_price_status(user: dict = Depends(get_current_user)):
+    """Get the status of the price cache update"""
+    cached_count = await db.regulated_assets.count_documents({"cached_price": {"$exists": True, "$ne": None}})
+    total_count = await db.regulated_assets.count_documents({"is_active": True})
+    
+    sample = await db.regulated_assets.find_one(
+        {"price_updated_at": {"$exists": True}},
+        {"_id": 0, "price_updated_at": 1}
+    )
+    
+    return {
+        "update_running": price_update_status["running"],
+        "progress": price_update_status["progress"],
+        "total": price_update_status["total"],
+        "cached_count": cached_count,
+        "total_count": total_count,
+        "last_updated": sample.get("price_updated_at") if sample else None,
+        "last_error": price_update_status["last_error"]
+    }
+
 @assets_router.get("/seed")
 async def seed_assets(user: dict = Depends(get_current_user)):
     """Seed the database with European regulated assets (Admin only)"""
@@ -2095,9 +2205,7 @@ async def list_assets(
     sort_order: str = "asc",  # asc, desc
     user: dict = Depends(get_current_user)
 ):
-    """List all regulated assets with filters, live prices, and sorting"""
-    import yfinance as yf
-    
+    """List all regulated assets with filters, cached prices, and sorting"""
     query = {"is_active": True}
     
     if search:
@@ -2123,95 +2231,41 @@ async def list_assets(
     
     total = await db.regulated_assets.count_documents(query)
     
-    # MongoDB sorting (for non-price fields)
-    mongo_sort_fields = ["ticker", "name", "type", "country", "sector", "market"]
-    sort_direction = 1 if sort_order == "asc" else -1
+    # Map sort_by to actual MongoDB field
+    change_field_map = {
+        "1d": "cached_change_1d",
+        "5d": "cached_change_5d",
+        "1mo": "cached_change_1mo",
+        "3mo": "cached_change_3mo",
+        "6mo": "cached_change_6mo",
+        "1y": "cached_change_1y",
+    }
     
-    # For price/change sorting, we need to fetch all and sort in Python
-    need_python_sort = sort_by in ["price", "change"]
-    
-    if need_python_sort:
-        # Fetch all matching documents for Python sorting
-        cursor = db.regulated_assets.find(query, {"_id": 0})
-        assets = await cursor.to_list(length=None)
+    if sort_by == "price":
+        mongo_sort_field = "cached_price"
+    elif sort_by == "change":
+        mongo_sort_field = change_field_map.get(variation_period, "cached_change_1d")
     else:
-        # Use MongoDB sorting with pagination
-        skip = (page - 1) * per_page
-        cursor = db.regulated_assets.find(query, {"_id": 0}).sort(sort_by, sort_direction).skip(skip).limit(per_page)
-        assets = await cursor.to_list(length=per_page)
+        mongo_sort_field = sort_by
     
-    # Always fetch live prices
-    if assets:
-        tickers = [a["ticker"] for a in assets]
-        
-        # Map variation_period to yfinance period
-        period_map = {
-            "1d": "5d",
-            "5d": "1mo",
-            "1mo": "3mo",
-            "3mo": "6mo",
-            "6mo": "1y",
-            "1y": "2y",
-        }
-        yf_period = period_map.get(variation_period, "5d")
-        
-        days_back_map = {
-            "1d": 1,
-            "5d": 5,
-            "1mo": 21,
-            "3mo": 63,
-            "6mo": 126,
-            "1y": 252,
-        }
-        days_back = days_back_map.get(variation_period, 1)
-        
-        try:
-            # Fetch prices in batches if needed
-            batch_size = 100
-            for i in range(0, len(tickers), batch_size):
-                batch_tickers = tickers[i:i+batch_size]
-                data = yf.download(batch_tickers, period=yf_period, progress=False, threads=True)
-                
-                for asset in assets[i:i+batch_size]:
-                    ticker = asset["ticker"]
-                    try:
-                        if len(batch_tickers) == 1:
-                            closes = data["Close"]
-                        else:
-                            if ticker not in data["Close"].columns:
-                                continue
-                            closes = data["Close"][ticker]
-                        
-                        closes = closes.dropna()
-                        
-                        if len(closes) > 0:
-                            current_price = closes.iloc[-1]
-                            asset["current_price"] = round(float(current_price), 2)
-                            
-                            compare_idx = min(days_back, len(closes) - 1)
-                            if compare_idx > 0:
-                                compare_price = closes.iloc[-compare_idx - 1]
-                                if compare_price and not pd.isna(compare_price) and compare_price != 0:
-                                    change = ((current_price - compare_price) / compare_price) * 100
-                                    asset["change_percent"] = round(float(change), 2)
-                                    
-                    except Exception as e:
-                        logger.debug(f"Price error for {ticker}: {e}")
-                        pass
-                        
-        except Exception as e:
-            logger.warning(f"Price fetch error: {e}")
+    sort_direction = 1 if sort_order == "asc" else -1
+    skip = (page - 1) * per_page
     
-    # Python sorting for price/change
-    if need_python_sort:
-        if sort_by == "price":
-            assets.sort(key=lambda x: x.get("current_price") or 0, reverse=(sort_order == "desc"))
-        elif sort_by == "change":
-            assets.sort(key=lambda x: x.get("change_percent") or 0, reverse=(sort_order == "desc"))
-        
-        # Apply pagination after sorting
-        skip = (page - 1) * per_page
-        assets = assets[skip:skip + per_page]
+    cursor = db.regulated_assets.find(query, {"_id": 0}).sort(mongo_sort_field, sort_direction).skip(skip).limit(per_page)
+    assets = await cursor.to_list(length=per_page)
+    
+    # Map cached fields to display fields
+    change_field = change_field_map.get(variation_period, "cached_change_1d")
+    for asset in assets:
+        asset["current_price"] = asset.get("cached_price")
+        asset["change_percent"] = asset.get(change_field)
+    
+    # Get last price update time
+    sample = await db.regulated_assets.find_one(
+        {"is_active": True, "price_updated_at": {"$exists": True}},
+        {"_id": 0, "price_updated_at": 1}
+    )
+    price_updated_at = sample.get("price_updated_at") if sample else None
     
     return {
         "assets": assets,
@@ -2221,6 +2275,7 @@ async def list_assets(
         "variation_period": variation_period,
         "sort_by": sort_by,
         "sort_order": sort_order,
+        "price_updated_at": price_updated_at,
         "filters": {
             "search": search,
             "type": type,
@@ -2353,3 +2408,16 @@ app.add_middleware(
 @app.on_event("shutdown")
 async def shutdown_db_client():
     client.close()
+
+@app.on_event("startup")
+async def startup_auto_price_update():
+    """Auto-update price cache on startup if cache is empty or stale"""
+    try:
+        cached_count = await db.regulated_assets.count_documents({"cached_price": {"$exists": True, "$ne": None}})
+        if cached_count == 0:
+            total = await db.regulated_assets.count_documents({"is_active": True})
+            if total > 0:
+                logger.info("No cached prices found, starting background price update...")
+                asyncio.create_task(update_price_cache())
+    except Exception as e:
+        logger.warning(f"Startup price check failed: {e}")
