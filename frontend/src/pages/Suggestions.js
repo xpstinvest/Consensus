@@ -27,7 +27,8 @@ import {
   ChevronDown,
   ChevronUp,
   Database,
-  Layers
+  Layers,
+  Settings
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -296,6 +297,7 @@ const Suggestions = () => {
                 )}
               </div>
               <span className="text-body-sm hidden lg:block">{user?.name}</span>
+              <Link to="/parametres"><Button variant="ghost" size="icon" className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9"><Settings className="w-4 h-4" /></Button></Link>
               <Button variant="ghost" size="icon" onClick={handleLogout} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9" data-testid="logout-btn">
                 <LogOut className="w-4 h-4" />
               </Button>

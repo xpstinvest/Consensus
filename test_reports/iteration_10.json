@@ -1,0 +1,117 @@
+{
+  "summary": "Complete testing of 4 user-requested changes: 1) History panel removed from Dashboard, 2) US financial assets endpoint added, 3) Settings page with AI config + automations, 4) Daily auto-scan automation system. All 15/15 backend tests passed. All frontend features verified via Playwright.",
+
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+
+  "passed_tests": {
+    "backend": [
+      "GET /api/settings/ returns 200 - PASS",
+      "GET /api/settings/ has ai_config field - PASS",
+      "ai_config has recherche, suggestions, secteurs with models/combiner - PASS",
+      "GET /api/settings/ has automations field - PASS",
+      "automations has scan_assets, update_prices, sector_analysis - PASS",
+      "GET /api/settings/ has notifications field - PASS",
+      "GET /api/settings/ has language field - PASS",
+      "PUT /api/settings/ai-config saves and persists correctly - PASS",
+      "PUT /api/settings/automations saves and persists correctly - PASS",
+      "PUT /api/settings/preferences saves and persists correctly - PASS",
+      "GET /api/settings/automation-logs returns 200 with logs - PASS",
+      "All settings endpoints require authentication - PASS",
+      "GET /api/assets/scrape-us endpoint exists - PASS",
+      "GET /api/assets/scrape-us requires admin (403 for regular user) - PASS",
+      "GET /api/assets/scrape-us requires authentication (401 without token) - PASS"
+    ],
+    "frontend": [
+      "Dashboard page loads without History panel - PASS",
+      "Dashboard search, watchlist, compare still work - PASS",
+      "Settings gear icon visible on Dashboard header - PASS",
+      "Settings gear icon visible on Assets page header - PASS",
+      "Settings gear icon visible on Suggestions page header - PASS",
+      "Settings gear icon visible on Secteurs page header - PASS",
+      "Secteurs nav link visible on Dashboard - PASS",
+      "Secteurs nav link visible on Assets page - PASS",
+      "Secteurs nav link visible on Suggestions page - PASS",
+      "/parametres page loads with data-testid='settings-page' - PASS",
+      "Settings title 'Paramètres' visible - PASS",
+      "Preferences section with notifications toggle - PASS",
+      "AI Config section visible - PASS",
+      "AI feature 'recherche' (Recherche par ticker) - PASS",
+      "AI feature 'suggestions' (Liste de suggestions) - PASS",
+      "AI feature 'secteurs' (Analyse sectorielle) - PASS",
+      "Model toggles show checkmarks for active models - PASS",
+      "Combiner dropdown appears when >1 model selected - PASS",
+      "Automations section visible - PASS",
+      "Automation 'scan_assets' (Scan des actifs) - PASS",
+      "Automation 'update_prices' (Mise à jour des prix) - PASS",
+      "Automation 'sector_analysis' (Analyse sectorielle) - PASS",
+      "Enabling automation shows frequency selector - PASS",
+      "Enabling automation shows 'Dernière sync: Jamais' - PASS",
+      "Enregistrer button saves settings via API - PASS",
+      "Save success toast 'Paramètres enregistrés' appears - PASS",
+      "US scraping button NOT visible for non-admin user - PASS"
+    ]
+  },
+
+  "test_report_links": [
+    "/app/backend/tests/test_new_features.py",
+    "/app/test_reports/pytest/pytest_new_features.xml"
+  ],
+
+  "action_items": [],
+
+  "critical_code_review_comments": [
+    "Settings API correctly creates default settings on first GET request (ai_config, automations, notifications, language)",
+    "AI config structure properly supports multi-model selection with combiner model for synthesis",
+    "Automations system stores settings in user_settings MongoDB collection with enabled, frequency, last_run, last_result fields",
+    "US scraping endpoint correctly checks user.role === 'admin' and returns 403 for non-admin users",
+    "Frontend Settings page uses React state to manage all 3 sections and saves via Promise.all to 3 endpoints",
+    "All interactive elements have data-testid attributes for testing",
+    "Dashboard successfully removed History button/panel while keeping watchlist and analysis features"
+  ],
+
+  "updated_files": [
+    "/app/backend/tests/test_new_features.py"
+  ],
+
+  "success_rate": {
+    "backend": "100% (15/15 tests passed)",
+    "frontend": "100% (27/27 checks passed)"
+  },
+
+  "test_credentials": {
+    "test_user": {"email": "test_sort@test.com", "password": "test123"},
+    "admin": {"username": "consensus", "password": "728592"}
+  },
+
+  "seed_data_creation": "None - used existing test user",
+
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+
+  "context_for_next_testing_agent": "New Settings page at /parametres fully functional. Settings stored in user_settings MongoDB collection. AI config has 3 features (recherche, suggestions, secteurs) each with models array and combiner field. Automations has 3 types (scan_assets, update_prices, sector_analysis) each with enabled, frequency, last_run, last_result. US scraping endpoint at GET /api/assets/scrape-us is admin-only (returns 403 for non-admin). DO NOT trigger scrape-us endpoint during testing - takes several minutes.",
+
+  "features_verified": {
+    "history_panel_removed": "PASS - Dashboard no longer shows History button or sidebar",
+    "us_assets_endpoint": "PASS - GET /api/assets/scrape-us exists, requires admin auth",
+    "settings_api_get": "PASS - returns ai_config, automations, notifications, language",
+    "settings_api_put_ai_config": "PASS - saves and persists correctly",
+    "settings_api_put_automations": "PASS - saves and persists correctly",
+    "settings_api_put_preferences": "PASS - saves notifications and language",
+    "settings_api_automation_logs": "PASS - returns logs dict",
+    "settings_page_loads": "PASS - /parametres loads with 3 sections",
+    "settings_ai_features": "PASS - recherche, suggestions, secteurs with model toggles",
+    "settings_combiner_dropdown": "PASS - appears when multiple models selected",
+    "settings_automations": "PASS - 3 automations with toggles, frequency selectors",
+    "settings_save_button": "PASS - Enregistrer saves via API",
+    "settings_icon_all_pages": "PASS - Dashboard, Assets, Suggestions, Secteurs"
+  }
+}

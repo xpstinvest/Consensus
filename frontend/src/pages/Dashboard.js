@@ -8,9 +8,9 @@ import { useTheme } from '../context/ThemeContext';
 import { toast } from 'sonner';
 import axios from 'axios';
 import {
-  BarChart3, Sun, Moon, LogOut, Search, History, Loader2, TrendingUp, TrendingDown, Minus,
-  Clock, Brain, ChevronRight, Trash2, ExternalLink, User, Star, RefreshCw, ListOrdered,
-  FileSearch, LineChart, Zap, Activity, GitCompare, Globe, Database, Layers
+  BarChart3, Sun, Moon, LogOut, Search, Loader2, TrendingUp, TrendingDown, Minus,
+  Clock, Brain, ChevronRight, ExternalLink, User, Star, RefreshCw, ListOrdered,
+  FileSearch, LineChart, Zap, Activity, GitCompare, Globe, Database, Layers, Settings
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -35,9 +35,6 @@ const Dashboard = () => {
   const [model, setModel] = useState('gpt-5.2');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [showHistory, setShowHistory] = useState(false);
-  const [historyLoading, setHistoryLoading] = useState(false);
   const [watchlist, setWatchlist] = useState([]);
   const [refreshingId, setRefreshingId] = useState(null);
   const [chartSymbol, setChartSymbol] = useState(null);
@@ -49,19 +46,10 @@ const Dashboard = () => {
   }, [authLoading, isAuthenticated, navigate, location.state]);
 
   useEffect(() => {
-    if (isAuthenticated || location.state?.user) { loadHistory(); loadWatchlist(); }
+    if (isAuthenticated || location.state?.user) { loadWatchlist(); }
   }, [isAuthenticated, location.state]);
 
   const getAuthHeaders = () => token ? { Authorization: `Bearer ${token}` } : {};
-
-  const loadHistory = async () => {
-    setHistoryLoading(true);
-    try {
-      const res = await axios.get(`${API}/consensus/history`, { headers: getAuthHeaders(), withCredentials: true });
-      setHistory(res.data);
-    } catch (e) { console.error(e); }
-    finally { setHistoryLoading(false); }
-  };
 
   const loadWatchlist = async () => {
     try {
@@ -76,7 +64,7 @@ const Dashboard = () => {
     setLoading(true); setResult(null); setCompareResults(null);
     try {
       const res = await axios.post(`${API}/consensus/search`, { ticker: ticker.trim(), asset_type: assetType, timeframe, model }, { headers: getAuthHeaders(), withCredentials: true });
-      setResult(res.data); loadHistory(); toast.success('Analyse générée');
+      setResult(res.data); toast.success('Analyse générée');
     } catch (e) { toast.error(e.response?.data?.detail || 'Erreur'); }
     finally { setLoading(false); }
   };
@@ -86,7 +74,7 @@ const Dashboard = () => {
     setComparing(true); setResult(null); setCompareResults(null);
     try {
       const res = await axios.post(`${API}/consensus/compare`, { ticker: ticker.trim(), asset_type: assetType, timeframe }, { headers: getAuthHeaders(), withCredentials: true });
-      setCompareResults(res.data); loadHistory(); toast.success('Comparaison générée');
+      setCompareResults(res.data); toast.success('Comparaison générée');
     } catch (e) { toast.error(e.response?.data?.detail || 'Erreur'); }
     finally { setComparing(false); }
   };
@@ -110,23 +98,9 @@ const Dashboard = () => {
     setRefreshingId(id);
     try {
       const res = await axios.post(`${API}/consensus/watchlist/${id}/refresh?model=${model}`, {}, { headers: getAuthHeaders(), withCredentials: true });
-      setResult(res.data); loadWatchlist(); loadHistory(); toast.success('Mis à jour');
+      setResult(res.data); loadWatchlist(); toast.success('Mis à jour');
     } catch (e) { toast.error('Erreur'); }
     finally { setRefreshingId(null); }
-  };
-
-  const deleteHistory = async (id) => {
-    try {
-      await axios.delete(`${API}/consensus/search/${id}`, { headers: getAuthHeaders(), withCredentials: true });
-      setHistory(history.filter(h => h.id !== id));
-    } catch (e) { toast.error('Erreur'); }
-  };
-
-  const loadSearchDetail = async (id) => {
-    try {
-      const res = await axios.get(`${API}/consensus/search/${id}`, { headers: getAuthHeaders(), withCredentials: true });
-      setResult(res.data); setShowHistory(false);
-    } catch (e) { toast.error('Erreur'); }
   };
 
   const handleLogout = async () => { await logout(); navigate('/'); };
@@ -325,9 +299,6 @@ const Dashboard = () => {
           </nav>
 
           <div className="flex items-center gap-1 sm:gap-3">
-            <Button variant="ghost" size="sm" onClick={() => setShowHistory(!showHistory)} className="h-8 sm:h-9 px-2 sm:px-3 text-muted-foreground text-caption sm:text-body-sm">
-              <History className="w-4 h-4 sm:mr-2" /> <span className="hidden md:inline">Historique</span>
-            </Button>
             <Button variant="ghost" size="icon" onClick={toggleTheme} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </Button>
@@ -336,6 +307,7 @@ const Dashboard = () => {
                 {currentUser?.picture ? <img src={currentUser.picture} alt="" className="w-7 h-7 sm:w-8 sm:h-8 rounded-full" /> : <User className="w-4 h-4 text-primary" />}
               </div>
               <span className="text-body-sm hidden lg:block">{currentUser?.name}</span>
+              <Link to="/parametres"><Button variant="ghost" size="icon" className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9"><Settings className="w-4 h-4" /></Button></Link>
               <Button variant="ghost" size="icon" onClick={handleLogout} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">
                 <LogOut className="w-4 h-4" />
               </Button>
@@ -345,9 +317,7 @@ const Dashboard = () => {
       </header>
 
       <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-8 relative z-10">
-        <div className="grid lg:grid-cols-3 gap-4 sm:gap-6">
-          {/* Main */}
-          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
+        <div className="space-y-4 sm:space-y-6">
             {/* Search */}
             <div className="card-base p-4 sm:p-6">
               <div className="section-header">
@@ -604,49 +574,14 @@ const Dashboard = () => {
                   ))}
                 </div>
 
-                {/* Technical Analysis for Compare */}
                 {compareResults.technical && <TechnicalPanel tech={compareResults.technical} />}
               </div>
             )}
           </div>
 
-          {/* Sidebar */}
-          <div className={showHistory ? 'block' : 'hidden lg:block'}>
-            <div className="card-base p-5 sticky top-20">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-body font-semibold">Historique</h3>
-                <span className="badge-neutral">{history.length}</span>
-              </div>
-
-              {historyLoading ? (
-                <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
-              ) : history.length === 0 ? (
-                <p className="text-body-sm text-muted-foreground text-center py-8">Aucune recherche</p>
-              ) : (
-                <div className="space-y-2 max-h-[60vh] overflow-y-auto">
-                  {history.map((item) => (
-                    <div key={item.id} className="group p-3 bg-secondary/50 rounded-lg hover:bg-secondary cursor-pointer transition-colors" onClick={() => loadSearchDetail(item.id)}>
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <div className="text-body font-semibold">{item.ticker}</div>
-                          <div className="text-mono-sm text-muted-foreground mt-1">{labels[item.asset_type]}</div>
-                          <div className="text-mono-sm text-muted-foreground">{formatDate(item.created_at)}</div>
-                        </div>
-                        <Button variant="ghost" size="icon" className="w-7 h-7 opacity-0 group-hover:opacity-100" onClick={(e) => { e.stopPropagation(); deleteHistory(item.id); }}>
-                          <Trash2 className="w-3 h-3 text-red-400" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+          {chartSymbol && <StockChartPopup symbol={chartSymbol} onClose={() => setChartSymbol(null)} />}
         </div>
       </div>
-
-      {chartSymbol && <StockChartPopup symbol={chartSymbol} onClose={() => setChartSymbol(null)} />}
-    </div>
   );
 };
 

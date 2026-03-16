@@ -343,7 +343,186 @@ def enrich_with_sector_info(stocks):
     return stocks
 
 
-if __name__ == "__main__":
+def scrape_us_stocks():
+    """
+    Scrape US stocks from Wikipedia (S&P 500, NASDAQ-100, Dow Jones) 
+    """
+    all_stocks = {}
+    
+    # S&P 500
+    try:
+        logger.info("Scraping S&P 500...")
+        url = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
+        resp = requests.get(url, headers=HEADERS, timeout=30)
+        soup = BeautifulSoup(resp.text, 'html.parser')
+        table = soup.find('table', {'id': 'constituents'})
+        if table:
+            rows = table.find_all('tr')[1:]
+            for row in rows:
+                cols = row.find_all('td')
+                if len(cols) >= 4:
+                    ticker = cols[0].text.strip()
+                    name = cols[1].text.strip()
+                    sector = cols[2].text.strip()
+                    if ticker and name:
+                        all_stocks[ticker] = {
+                            "ticker": ticker,
+                            "name": name,
+                            "type": "Stock",
+                            "market": "NYSE/NASDAQ",
+                            "country": "US",
+                            "sector": sector,
+                            "index_membership": ["S&P500"],
+                            "is_active": True
+                        }
+            logger.info(f"S&P 500: {len(all_stocks)} stocks")
+    except Exception as e:
+        logger.error(f"S&P 500 scrape error: {e}")
+    
+    # NASDAQ-100
+    try:
+        logger.info("Scraping NASDAQ-100...")
+        url = "https://en.wikipedia.org/wiki/Nasdaq-100"
+        resp = requests.get(url, headers=HEADERS, timeout=30)
+        soup = BeautifulSoup(resp.text, 'html.parser')
+        tables = soup.find_all('table', class_='wikitable')
+        for table in tables:
+            headers_row = table.find('tr')
+            if headers_row:
+                ths = [th.text.strip().lower() for th in headers_row.find_all('th')]
+                if 'ticker' in ths or 'symbol' in ths:
+                    ticker_idx = ths.index('ticker') if 'ticker' in ths else ths.index('symbol')
+                    name_idx = ths.index('company') if 'company' in ths else (ths.index('name') if 'name' in ths else 1)
+                    sector_idx = ths.index('gics sector') if 'gics sector' in ths else (ths.index('sector') if 'sector' in ths else -1)
+                    rows = table.find_all('tr')[1:]
+                    for row in rows:
+                        cols = row.find_all('td')
+                        if len(cols) > max(ticker_idx, name_idx):
+                            ticker = cols[ticker_idx].text.strip()
+                            name = cols[name_idx].text.strip()
+                            sector = cols[sector_idx].text.strip() if sector_idx >= 0 and len(cols) > sector_idx else ""
+                            if ticker and name:
+                                if ticker in all_stocks:
+                                    all_stocks[ticker]["index_membership"].append("NASDAQ100")
+                                else:
+                                    all_stocks[ticker] = {
+                                        "ticker": ticker,
+                                        "name": name,
+                                        "type": "Stock",
+                                        "market": "NASDAQ",
+                                        "country": "US",
+                                        "sector": sector,
+                                        "index_membership": ["NASDAQ100"],
+                                        "is_active": True
+                                    }
+                    break
+        logger.info(f"After NASDAQ-100: {len(all_stocks)} total stocks")
+    except Exception as e:
+        logger.error(f"NASDAQ-100 scrape error: {e}")
+    
+    result = list(all_stocks.values())
+    logger.info(f"Total US stocks: {len(result)}")
+    return result
+
+
+def scrape_us_etfs():
+    """Scrape popular US ETFs"""
+    us_etfs_list = [
+        ("SPY", "SPDR S&P 500 ETF Trust"), ("VOO", "Vanguard S&P 500 ETF"),
+        ("QQQ", "Invesco QQQ Trust"), ("VTI", "Vanguard Total Stock Market ETF"),
+        ("IWM", "iShares Russell 2000 ETF"), ("DIA", "SPDR Dow Jones Industrial Average ETF"),
+        ("EFA", "iShares MSCI EAFE ETF"), ("VWO", "Vanguard FTSE Emerging Markets ETF"),
+        ("GLD", "SPDR Gold Shares"), ("SLV", "iShares Silver Trust"),
+        ("TLT", "iShares 20+ Year Treasury Bond ETF"), ("BND", "Vanguard Total Bond Market ETF"),
+        ("VNQ", "Vanguard Real Estate ETF"), ("XLE", "Energy Select Sector SPDR Fund"),
+        ("XLF", "Financial Select Sector SPDR Fund"), ("XLK", "Technology Select Sector SPDR Fund"),
+        ("XLV", "Health Care Select Sector SPDR Fund"), ("XLI", "Industrial Select Sector SPDR Fund"),
+        ("XLP", "Consumer Staples Select Sector SPDR Fund"), ("XLY", "Consumer Discretionary Select Sector SPDR Fund"),
+        ("XLB", "Materials Select Sector SPDR Fund"), ("XLU", "Utilities Select Sector SPDR Fund"),
+        ("ARKK", "ARK Innovation ETF"), ("ARKG", "ARK Genomic Revolution ETF"),
+        ("SOXX", "iShares Semiconductor ETF"), ("SMH", "VanEck Semiconductor ETF"),
+        ("KWEB", "KraneShares CSI China Internet ETF"), ("EEM", "iShares MSCI Emerging Markets ETF"),
+        ("VGK", "Vanguard FTSE Europe ETF"), ("IEFA", "iShares Core MSCI EAFE ETF"),
+        ("AGG", "iShares Core U.S. Aggregate Bond ETF"), ("LQD", "iShares iBoxx $ Investment Grade Corporate Bond ETF"),
+        ("HYG", "iShares iBoxx $ High Yield Corporate Bond ETF"), ("TIP", "iShares TIPS Bond ETF"),
+        ("USO", "United States Oil Fund"), ("UNG", "United States Natural Gas Fund"),
+        ("SCHD", "Schwab U.S. Dividend Equity ETF"), ("VIG", "Vanguard Dividend Appreciation ETF"),
+        ("DVY", "iShares Select Dividend ETF"), ("JEPI", "JPMorgan Equity Premium Income ETF"),
+    ]
+    
+    import yfinance as yf
+    
+    valid_etfs = []
+    tickers = [t for t, _ in us_etfs_list]
+    
+    try:
+        data = yf.download(tickers, period="5d", progress=False, threads=True)
+        for ticker, name in us_etfs_list:
+            try:
+                if len(tickers) == 1:
+                    closes = data["Close"]
+                else:
+                    if ticker not in data["Close"].columns:
+                        continue
+                    closes = data["Close"][ticker]
+                if closes.dropna().empty:
+                    continue
+                
+                sector_map = {
+                    "SPY": "Large Cap Blend", "VOO": "Large Cap Blend", "QQQ": "Technology",
+                    "VTI": "Total Market", "IWM": "Small Cap", "DIA": "Large Cap Value",
+                    "GLD": "Commodities", "SLV": "Commodities", "TLT": "Bonds",
+                    "BND": "Bonds", "VNQ": "Real Estate", "XLE": "Energy",
+                    "XLF": "Financial", "XLK": "Technology", "XLV": "Healthcare",
+                    "XLI": "Industrials", "XLP": "Consumer Staples", "XLY": "Consumer Discretionary",
+                    "XLB": "Materials", "XLU": "Utilities", "ARKK": "Innovation",
+                    "SOXX": "Semiconductors", "SMH": "Semiconductors",
+                    "AGG": "Bonds", "LQD": "Corporate Bonds", "HYG": "High Yield Bonds",
+                    "USO": "Energy", "UNG": "Natural Gas", "SCHD": "Dividend",
+                }
+                
+                valid_etfs.append({
+                    "ticker": ticker,
+                    "name": name,
+                    "type": "ETF",
+                    "market": "NYSE/NASDAQ",
+                    "country": "US",
+                    "sector": sector_map.get(ticker, "Multi-sector"),
+                    "index_membership": [],
+                    "is_active": True
+                })
+            except Exception:
+                pass
+    except Exception as e:
+        logger.error(f"US ETF validation error: {e}")
+    
+    logger.info(f"Valid US ETFs: {len(valid_etfs)}")
+    return valid_etfs
+
+
+def scrape_all_us_assets():
+    """Scrape both US stocks and ETFs"""
+    all_assets = []
+    
+    logger.info("=== Scraping US Stocks ===")
+    stocks = scrape_us_stocks()
+    all_assets.extend(stocks)
+    
+    logger.info("=== Scraping US ETFs ===")
+    etfs = scrape_us_etfs()
+    all_assets.extend(etfs)
+    
+    logger.info(f"Total US assets: {len(all_assets)} ({len(stocks)} stocks, {len(etfs)} ETFs)")
+    return all_assets
+
+
+def scrape_all_assets():
+    """Scrape all assets (European + US)"""
+    all_assets = scrape_all_european_assets()
+    us_assets = scrape_all_us_assets()
+    all_assets.extend(us_assets)
+    logger.info(f"Grand total: {len(all_assets)} assets")
+    return all_assets
     logging.basicConfig(level=logging.INFO)
     
     # Test scraping stocks and ETFs

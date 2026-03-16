@@ -33,7 +33,8 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  Layers
+  Layers,
+  Settings
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -65,6 +66,7 @@ const AssetsPage = () => {
   const [seeding, setSeeding] = useState(false);
   const [scraping, setScraping] = useState(false);
   const [scrapingEtfs, setScrapingEtfs] = useState(false);
+  const [scrapingUs, setScrapingUs] = useState(false);
   const [chartSymbol, setChartSymbol] = useState(null);
   const [updatingPrices, setUpdatingPrices] = useState(false);
   const [priceStatus, setPriceStatus] = useState(null);
@@ -253,6 +255,22 @@ const AssetsPage = () => {
     }
   };
 
+  const handleScrapeUs = async () => {
+    setScrapingUs(true);
+    toast.info('Scraping des actifs US en cours...');
+    try {
+      const response = await axios.get(`${API}/assets/scrape-us`, {
+        headers: getAuthHeaders(), withCredentials: true, timeout: 300000
+      });
+      toast.success(`${response.data.message} (${response.data.stocks} actions, ${response.data.etfs} ETFs)`);
+      fetchAssets(); fetchStats(); fetchFilters();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Erreur lors du scraping US');
+    } finally {
+      setScrapingUs(false);
+    }
+  };
+
   const addToWatchlist = async (ticker) => {
     try {
       await axios.post(
@@ -368,6 +386,7 @@ const AssetsPage = () => {
                 )}
               </div>
               <span className="text-body-sm hidden lg:block">{user?.name}</span>
+              <Link to="/parametres"><Button variant="ghost" size="icon" className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9"><Settings className="w-4 h-4" /></Button></Link>
               <Button variant="ghost" size="icon" onClick={handleLogout} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">
                 <LogOut className="w-4 h-4" />
               </Button>
@@ -426,6 +445,17 @@ const AssetsPage = () => {
                   >
                     {scrapingEtfs ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <TrendingUp className="w-4 h-4 mr-1" />}
                     ETFs
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={handleScrapeUs}
+                    disabled={scrapingUs}
+                    className="text-caption sm:text-body-sm"
+                    data-testid="scrape-us-btn"
+                  >
+                    {scrapingUs ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Globe className="w-4 h-4 mr-1" />}
+                    US
                   </Button>
                   <Button 
                     variant="outline" 

@@ -9,7 +9,7 @@ import {
   BarChart3, Sun, Moon, LogOut, Loader2, User,
   TrendingUp, TrendingDown, RefreshCw, FileSearch,
   ListOrdered, Database, Layers, ArrowUpRight, ArrowDownRight,
-  Clock, Sparkles, AlertCircle
+  Clock, Sparkles, AlertCircle, Settings
 } from 'lucide-react';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
@@ -136,6 +136,7 @@ const SectorsPage = () => {
                 {user?.picture ? <img src={user.picture} alt="" className="w-7 h-7 sm:w-8 sm:h-8 rounded-full" /> : <User className="w-4 h-4 text-primary" />}
               </div>
               <span className="text-body-sm hidden lg:block">{user?.name}</span>
+              <Link to="/parametres"><Button variant="ghost" size="icon" className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9"><Settings className="w-4 h-4" /></Button></Link>
               <Button variant="ghost" size="icon" onClick={handleLogout} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">
                 <LogOut className="w-4 h-4" />
               </Button>

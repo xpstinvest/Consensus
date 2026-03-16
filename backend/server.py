@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response, Body
 from fastapi.security import HTTPBearer
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -41,6 +41,7 @@ auth_router = APIRouter(prefix="/auth", tags=["Authentication"])
 consensus_router = APIRouter(prefix="/consensus", tags=["Consensus"])
 assets_router = APIRouter(prefix="/assets", tags=["Regulated Assets"])
 sectors_router = APIRouter(prefix="/sectors", tags=["Sector Analysis"])
+settings_router = APIRouter(prefix="/settings", tags=["Settings"])
 
 security = HTTPBearer(auto_error=False)
 
@@ -2191,6 +2192,43 @@ async def scrape_etfs(user: dict = Depends(get_current_user)):
         logger.error(f"ETF scraping error: {e}")
         raise HTTPException(status_code=500, detail=f"ETF scraping failed: {str(e)}")
 
+@assets_router.get("/scrape-us")
+async def scrape_us_assets_endpoint(user: dict = Depends(get_current_user)):
+    """Scrape US stocks and ETFs (Admin only)"""
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    from scraper import scrape_all_us_assets
+    try:
+        logger.info("Starting US assets scraping...")
+        assets = scrape_all_us_assets()
+        inserted = 0
+        updated = 0
+        for asset_data in assets:
+            existing = await db.regulated_assets.find_one({"ticker": asset_data["ticker"]})
+            if existing:
+                await db.regulated_assets.update_one(
+                    {"ticker": asset_data["ticker"]},
+                    {"$set": {**asset_data, "updated_at": datetime.now(timezone.utc).isoformat()}}
+                )
+                updated += 1
+            else:
+                asset_data["id"] = f"asset_{uuid.uuid4().hex[:12]}"
+                asset_data["created_at"] = datetime.now(timezone.utc).isoformat()
+                asset_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+                await db.regulated_assets.insert_one(asset_data)
+                inserted += 1
+        stocks_count = sum(1 for a in assets if a["type"] == "Stock")
+        etfs_count = sum(1 for a in assets if a["type"] == "ETF")
+        return {
+            "message": f"US scraping complete: {inserted} inserted, {updated} updated",
+            "total_scraped": len(assets),
+            "stocks": stocks_count,
+            "etfs": etfs_count
+        }
+    except Exception as e:
+        logger.error(f"US scraping error: {e}")
+        raise HTTPException(status_code=500, detail=f"US scraping failed: {str(e)}")
+
 @assets_router.get("/list")
 async def list_assets(
     search: Optional[str] = None,
@@ -2617,11 +2655,213 @@ async def get_sector_status(user: dict = Depends(get_current_user)):
     return {"running": sector_analysis_status["running"]}
 
 
+# ============ SETTINGS & AUTOMATIONS ============
+
+DEFAULT_AI_CONFIG = {
+    "recherche": {"models": ["gpt-5.2"], "combiner": "gpt-5.2"},
+    "suggestions": {"models": ["gpt-5.2"], "combiner": "gpt-5.2"},
+    "secteurs": {"models": ["gpt-5.2", "gemini-3-flash", "claude-sonnet-4.5"], "combiner": "gpt-5.2"}
+}
+
+DEFAULT_AUTOMATIONS = {
+    "scan_assets": {"enabled": False, "frequency": "daily", "last_run": None, "last_result": None, "next_run": None},
+    "update_prices": {"enabled": False, "frequency": "6h", "last_run": None, "last_result": None, "next_run": None},
+    "sector_analysis": {"enabled": False, "frequency": "daily", "last_run": None, "last_result": None, "next_run": None},
+}
+
+# Global automation state
+automation_tasks = {}
+automation_logs = {"scan_assets": [], "update_prices": [], "sector_analysis": []}
+
+
+async def _get_user_settings(user_id: str) -> dict:
+    settings = await db.user_settings.find_one({"user_id": user_id}, {"_id": 0})
+    if not settings:
+        settings = {
+            "user_id": user_id,
+            "ai_config": DEFAULT_AI_CONFIG,
+            "automations": DEFAULT_AUTOMATIONS,
+            "notifications": True,
+            "language": "fr",
+        }
+        await db.user_settings.insert_one(settings)
+        settings.pop("_id", None)
+    return settings
+
+
+@settings_router.get("/")
+async def get_settings(user: dict = Depends(get_current_user)):
+    settings = await _get_user_settings(user["user_id"])
+    return settings
+
+
+@settings_router.put("/ai-config")
+async def update_ai_config(config: dict = Body(...), user: dict = Depends(get_current_user)):
+    """Update AI model configuration per feature"""
+    await db.user_settings.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {"ai_config": config}},
+        upsert=True
+    )
+    return {"message": "Configuration IA mise à jour", "ai_config": config}
+
+
+@settings_router.put("/automations")
+async def update_automations(automations: dict = Body(...), user: dict = Depends(get_current_user)):
+    """Update automation settings"""
+    await db.user_settings.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {"automations": automations}},
+        upsert=True
+    )
+    # Reschedule automations
+    await _schedule_automations(automations)
+    return {"message": "Automatismes mis à jour", "automations": automations}
+
+
+@settings_router.put("/preferences")
+async def update_preferences(prefs: dict = Body(...), user: dict = Depends(get_current_user)):
+    """Update general preferences"""
+    update_fields = {}
+    if "notifications" in prefs:
+        update_fields["notifications"] = prefs["notifications"]
+    if "language" in prefs:
+        update_fields["language"] = prefs["language"]
+    if update_fields:
+        await db.user_settings.update_one(
+            {"user_id": user["user_id"]},
+            {"$set": update_fields},
+            upsert=True
+        )
+    return {"message": "Préférences mises à jour"}
+
+
+@settings_router.get("/automation-logs")
+async def get_automation_logs(user: dict = Depends(get_current_user)):
+    """Get recent automation logs"""
+    return {"logs": automation_logs}
+
+
+# ============ AUTOMATION SCHEDULER ============
+
+async def _run_auto_scan():
+    """Auto-scan for new assets"""
+    log_entry = {"started_at": datetime.now(timezone.utc).isoformat(), "type": "scan_assets"}
+    try:
+        from scraper import scrape_all_assets
+        assets = scrape_all_assets()
+        inserted = 0
+        for asset_data in assets:
+            existing = await db.regulated_assets.find_one({"ticker": asset_data["ticker"]})
+            if not existing:
+                asset_data["id"] = f"asset_{uuid.uuid4().hex[:12]}"
+                asset_data["created_at"] = datetime.now(timezone.utc).isoformat()
+                asset_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+                await db.regulated_assets.insert_one(asset_data)
+                inserted += 1
+        log_entry["result"] = f"{inserted} nouveaux actifs ajoutés sur {len(assets)} scannés"
+        log_entry["success"] = True
+        # Update automation last_run in all user settings
+        await db.user_settings.update_many(
+            {"automations.scan_assets.enabled": True},
+            {"$set": {
+                "automations.scan_assets.last_run": datetime.now(timezone.utc).isoformat(),
+                "automations.scan_assets.last_result": log_entry["result"]
+            }}
+        )
+    except Exception as e:
+        log_entry["result"] = str(e)
+        log_entry["success"] = False
+    log_entry["finished_at"] = datetime.now(timezone.utc).isoformat()
+    automation_logs["scan_assets"].append(log_entry)
+    automation_logs["scan_assets"] = automation_logs["scan_assets"][-10:]
+
+
+async def _run_auto_price_update():
+    """Auto-update price cache"""
+    log_entry = {"started_at": datetime.now(timezone.utc).isoformat(), "type": "update_prices"}
+    try:
+        await update_price_cache()
+        cached = await db.regulated_assets.count_documents({"cached_price": {"$exists": True, "$ne": None}})
+        log_entry["result"] = f"Prix mis à jour pour {cached} actifs"
+        log_entry["success"] = True
+        await db.user_settings.update_many(
+            {"automations.update_prices.enabled": True},
+            {"$set": {
+                "automations.update_prices.last_run": datetime.now(timezone.utc).isoformat(),
+                "automations.update_prices.last_result": log_entry["result"]
+            }}
+        )
+    except Exception as e:
+        log_entry["result"] = str(e)
+        log_entry["success"] = False
+    log_entry["finished_at"] = datetime.now(timezone.utc).isoformat()
+    automation_logs["update_prices"].append(log_entry)
+    automation_logs["update_prices"] = automation_logs["update_prices"][-10:]
+
+
+async def _run_auto_sector_analysis():
+    """Auto-run sector analysis"""
+    log_entry = {"started_at": datetime.now(timezone.utc).isoformat(), "type": "sector_analysis"}
+    try:
+        await _run_sector_analysis("system")
+        log_entry["result"] = "Analyse sectorielle terminée"
+        log_entry["success"] = True
+        await db.user_settings.update_many(
+            {"automations.sector_analysis.enabled": True},
+            {"$set": {
+                "automations.sector_analysis.last_run": datetime.now(timezone.utc).isoformat(),
+                "automations.sector_analysis.last_result": log_entry["result"]
+            }}
+        )
+    except Exception as e:
+        log_entry["result"] = str(e)
+        log_entry["success"] = False
+    log_entry["finished_at"] = datetime.now(timezone.utc).isoformat()
+    automation_logs["sector_analysis"].append(log_entry)
+    automation_logs["sector_analysis"] = automation_logs["sector_analysis"][-10:]
+
+
+FREQ_SECONDS = {"1h": 3600, "6h": 21600, "12h": 43200, "daily": 86400, "weekly": 604800}
+AUTO_RUNNERS = {"scan_assets": _run_auto_scan, "update_prices": _run_auto_price_update, "sector_analysis": _run_auto_sector_analysis}
+
+
+async def _automation_loop(name: str, frequency: str):
+    """Run an automation task on a schedule"""
+    interval = FREQ_SECONDS.get(frequency, 86400)
+    while True:
+        try:
+            await asyncio.sleep(interval)
+            logger.info(f"Running scheduled automation: {name}")
+            runner = AUTO_RUNNERS.get(name)
+            if runner:
+                await runner()
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.error(f"Automation {name} error: {e}")
+
+
+async def _schedule_automations(automations: dict):
+    """Start/stop automation loops based on settings"""
+    for name, config in automations.items():
+        # Cancel existing task
+        if name in automation_tasks and automation_tasks[name]:
+            automation_tasks[name].cancel()
+            automation_tasks[name] = None
+        
+        if config.get("enabled") and name in AUTO_RUNNERS:
+            freq = config.get("frequency", "daily")
+            automation_tasks[name] = asyncio.create_task(_automation_loop(name, freq))
+            logger.info(f"Scheduled automation: {name} every {freq}")
+
+
 # Include routers
 api_router.include_router(auth_router)
 api_router.include_router(consensus_router)
 api_router.include_router(assets_router)
 api_router.include_router(sectors_router)
+api_router.include_router(settings_router)
 app.include_router(api_router)
 
 app.add_middleware(
