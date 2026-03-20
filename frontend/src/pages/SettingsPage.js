@@ -49,6 +49,7 @@ const SettingsPage = () => {
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [runningAuto, setRunningAuto] = useState({});
 
   const getAuthHeaders = () => ({ Authorization: `Bearer ${token}` });
 
@@ -133,6 +134,45 @@ const SettingsPage = () => {
       toast.error('Erreur lors de l\'enregistrement');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const runAutomation = async (name) => {
+    setRunningAuto(prev => ({ ...prev, [name]: true }));
+    const labels = { scan_assets: 'Scan des actifs', update_prices: 'Mise à jour des prix', sector_analysis: 'Analyse sectorielle' };
+    toast.info(`${labels[name]} lancé...`);
+    try {
+      await axios.post(`${API}/settings/run-automation/${name}`, {}, {
+        headers: getAuthHeaders(), withCredentials: true
+      });
+      // Poll for completion via automation logs
+      const pollInterval = setInterval(async () => {
+        try {
+          const res = await axios.get(`${API}/settings/automation-logs`, {
+            headers: getAuthHeaders(), withCredentials: true
+          });
+          const logs = res.data.logs?.[name] || [];
+          const last = logs[logs.length - 1];
+          if (last && last.finished_at) {
+            clearInterval(pollInterval);
+            setRunningAuto(prev => ({ ...prev, [name]: false }));
+            if (last.success) {
+              toast.success(`${labels[name]} terminé : ${last.result}`);
+            } else {
+              toast.error(`${labels[name]} échoué : ${last.result}`);
+            }
+            // Refresh settings to get updated last_run
+            fetchSettings();
+          }
+        } catch { /* ignore */ }
+      }, 5000);
+      // Timeout after 5 minutes
+      setTimeout(() => {
+        setRunningAuto(prev => ({ ...prev, [name]: false }));
+      }, 300000);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Erreur');
+      setRunningAuto(prev => ({ ...prev, [name]: false }));
     }
   };
 
@@ -318,11 +358,24 @@ const SettingsPage = () => {
                             <p className="text-caption text-muted-foreground">{info.desc}</p>
                           </div>
                         </div>
-                        <Switch
-                          checked={auto.enabled}
-                          onCheckedChange={() => toggleAutomation(key)}
-                          data-testid={`automation-toggle-${key}`}
-                        />
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => runAutomation(key)}
+                            disabled={runningAuto[key]}
+                            className="h-7 px-2 text-caption"
+                            data-testid={`run-automation-${key}`}
+                          >
+                            {runningAuto[key] ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <RefreshCw className="w-3 h-3 mr-1" />}
+                            {runningAuto[key] ? 'En cours...' : 'Lancer'}
+                          </Button>
+                          <Switch
+                            checked={auto.enabled}
+                            onCheckedChange={() => toggleAutomation(key)}
+                            data-testid={`automation-toggle-${key}`}
+                          />
+                        </div>
                       </div>
                       {auto.enabled && (
                         <div className="mt-3 pl-11 space-y-2">

@@ -2742,6 +2742,24 @@ async def get_automation_logs(user: dict = Depends(get_current_user)):
     return {"logs": automation_logs}
 
 
+@settings_router.post("/run-automation/{name}")
+async def run_automation_manually(name: str, user: dict = Depends(get_current_user)):
+    """Manually trigger an automation task"""
+    if name not in AUTO_RUNNERS:
+        raise HTTPException(status_code=400, detail=f"Automatisme inconnu: {name}")
+    if sector_analysis_status.get("running") and name == "sector_analysis":
+        return {"message": "Analyse sectorielle déjà en cours", "status": "running"}
+    if price_update_status.get("running") and name == "update_prices":
+        return {"message": "Mise à jour des prix déjà en cours", "status": "running"}
+
+    async def _run():
+        runner = AUTO_RUNNERS[name]
+        await runner()
+
+    asyncio.create_task(_run())
+    return {"message": f"Automatisme '{name}' lancé en arrière-plan", "status": "started"}
+
+
 # ============ AUTOMATION SCHEDULER ============
 
 async def _run_auto_scan():
