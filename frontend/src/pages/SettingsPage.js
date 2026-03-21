@@ -10,7 +10,7 @@ import axios from 'axios';
 import {
   BarChart3, Sun, Moon, LogOut, Settings, User, Loader2,
   FileSearch, ListOrdered, Database, Layers, Bot, Zap,
-  Clock, Check, X, RefreshCw, ChevronRight, Plus, Minus
+  Clock, Check, X, RefreshCw, ChevronRight, Plus, Minus, Gem
 } from 'lucide-react';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
@@ -38,7 +38,8 @@ const FREQ_OPTIONS = [
 const AUTOMATION_INFO = {
   scan_assets: { label: 'Scan des actifs', desc: 'Recherche automatique de nouveaux actifs (EU + US)', icon: Database },
   update_prices: { label: 'Mise à jour des prix', desc: 'Rafraîchir le cache des prix et variations', icon: RefreshCw },
-  sector_analysis: { label: 'Analyse sectorielle', desc: 'Analyser les tendances sectorielles', icon: Layers }
+  sector_analysis: { label: 'Analyse sectorielle', desc: 'Analyser les tendances sectorielles', icon: Layers },
+  commodity_analysis: { label: 'Analyse matières premières', desc: 'Analyse IA + technique des matières premières', icon: Gem }
 };
 
 const SettingsPage = () => {
@@ -202,6 +203,7 @@ const SettingsPage = () => {
             <Link to="/suggestions"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><ListOrdered className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Liste</span></Button></Link>
             <Link to="/assets"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><Database className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Actifs</span></Button></Link>
             <Link to="/secteurs"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><Layers className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Secteurs</span></Button></Link>
+            <Link to="/matieres-premieres"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><Gem className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Matières</span></Button></Link>
           </nav>
           <div className="flex items-center gap-1 sm:gap-3">
             <Button variant="ghost" size="icon" onClick={toggleTheme} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">

@@ -1,0 +1,119 @@
+{
+  "summary": "Complete testing of Commodities feature. Backend: 19/19 tests passed. Frontend: All features verified - page loads, table displays 22 commodities, sorting/filtering/search work, Analyser button visible, Settings shows commodity_analysis automation. Fixed backend issue where commodity_analysis was missing from existing user settings.",
+
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+
+  "passed_tests": {
+    "backend": [
+      "POST /api/commodities/seed returns 200 - PASS",
+      "POST /api/commodities/seed requires auth - PASS",
+      "GET /api/commodities/list returns 200 with commodities array - PASS",
+      "GET /api/commodities/list has expected fields (ticker, name, category) - PASS",
+      "GET /api/commodities/list?sort_by=price&sort_order=desc sorts correctly - PASS",
+      "GET /api/commodities/list?sort_by=name&sort_order=asc sorts correctly - PASS",
+      "GET /api/commodities/list?category=Énergie filters by category - PASS",
+      "GET /api/commodities/list?category=Métaux précieux filters by category - PASS",
+      "GET /api/commodities/list?search=or returns gold-related items - PASS",
+      "GET /api/commodities/list?variation_period=1mo returns 1-month variation - PASS",
+      "GET /api/commodities/list requires auth - PASS",
+      "POST /api/commodities/update-prices returns 200 - PASS",
+      "POST /api/commodities/update-prices requires auth - PASS",
+      "GET /api/commodities/analysis-status returns 200 with running status - PASS",
+      "GET /api/commodities/analysis-status requires auth - PASS",
+      "GET /api/settings/ includes commodity_analysis in automations - PASS",
+      "POST /api/settings/run-automation/commodity_analysis endpoint exists - PASS",
+      "Commodities have cached prices - PASS",
+      "price_updated_at timestamp exists - PASS"
+    ],
+    "frontend": [
+      "/matieres-premieres page loads with data-testid='commodities-page' - PASS",
+      "Title 'Matières Premières' displayed - PASS",
+      "Table shows 22 commodity rows - PASS",
+      "Sortable headers: NOM, CATÉGORIE, COURS, VAR., MARCHÉ, TECHNIQUE - PASS",
+      "Category filter dropdown works - PASS",
+      "Period selector (1J, 5J, 1M, 3M, 6M, 1A) works - PASS",
+      "Search input filters commodities - PASS",
+      "Analyser button visible and clickable - PASS",
+      "Price timestamp shown in header - PASS",
+      "Matières nav link on Dashboard - PASS",
+      "Matières nav link on Suggestions - PASS",
+      "Matières nav link on Assets - PASS",
+      "Matières nav link on Sectors - PASS",
+      "Settings page shows 'Analyse matières premières' automation - PASS",
+      "Settings automation has correct description - PASS"
+    ]
+  },
+
+  "test_report_links": [
+    "/app/backend/tests/test_commodities_feature.py",
+    "/app/test_reports/pytest/pytest_commodities.xml"
+  ],
+
+  "action_items": [],
+
+  "critical_code_review_comments": [
+    "COMMODITIES_LIST contains 25 commodities but only 22 are active (3 delisted: LC=F, LBS=F, UX1!=F)",
+    "Backend correctly merges missing automation keys (commodity_analysis) into existing user settings",
+    "AI analysis runs 3 models (GPT-5.2, Gemini 3 Flash, Claude Sonnet 4.5) + GPT synthesis for sentiment",
+    "Technical score calculated from yfinance indicators (SMA, RSI, MACD, Bollinger)",
+    "Price caching supports multiple periods (1d, 5d, 1mo, 3mo, 6mo, 1y)"
+  ],
+
+  "updated_files": [
+    "/app/backend/server.py - Fixed _get_user_settings to merge missing automation keys",
+    "/app/backend/tests/test_commodities_feature.py - New test file for commodities feature"
+  ],
+
+  "success_rate": {
+    "backend": "100% (19/19 tests passed)",
+    "frontend": "100% (15/15 checks passed)"
+  },
+
+  "test_credentials": {
+    "test_user": {"email": "test_sort@test.com", "password": "test123"}
+  },
+
+  "seed_data_creation": "Commodities seeded via POST /api/commodities/seed (22 active commodities)",
+
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+
+  "context_for_next_testing_agent": "Commodities feature fully functional. 22 commodities seeded with cached prices and AI analysis. DO NOT trigger POST /api/commodities/analyze - takes 60+ seconds and costs API credits. Settings page now correctly shows commodity_analysis automation for all users (fixed merge issue). Navigation link 'Matières' visible on all pages.",
+
+  "features_verified": {
+    "commodities_seed": "PASS - POST /api/commodities/seed creates 22 commodities",
+    "commodities_list": "PASS - GET /api/commodities/list returns commodities with prices",
+    "commodities_sort": "PASS - sort_by=price&sort_order=desc works",
+    "commodities_filter": "PASS - category=Énergie filters correctly",
+    "commodities_search": "PASS - search=or returns gold-related items",
+    "commodities_update_prices": "PASS - POST /api/commodities/update-prices works",
+    "commodities_analysis_status": "PASS - GET /api/commodities/analysis-status returns running status",
+    "settings_commodity_automation": "PASS - commodity_analysis in automations",
+    "frontend_page_loads": "PASS - /matieres-premieres loads with table",
+    "frontend_table_22_rows": "PASS - 22 commodity rows displayed",
+    "frontend_sortable_headers": "PASS - All 6 headers sortable",
+    "frontend_category_filter": "PASS - Dropdown works",
+    "frontend_period_selector": "PASS - 1J/5J/1M/3M/6M/1A buttons work",
+    "frontend_search": "PASS - Search input filters results",
+    "frontend_analyser_button": "PASS - Button visible",
+    "frontend_nav_links": "PASS - Matières link on all pages",
+    "settings_automation_display": "PASS - 'Analyse matières premières' shown"
+  },
+
+  "bug_fix_applied": {
+    "issue": "commodity_analysis missing from existing user settings",
+    "root_cause": "_get_user_settings only created default settings for new users, didn't merge new automation keys",
+    "fix": "Updated _get_user_settings to merge missing automation keys from DEFAULT_AUTOMATIONS into existing settings",
+    "file": "/app/backend/server.py",
+    "verified": true
+  }
+}

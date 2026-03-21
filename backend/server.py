@@ -42,6 +42,7 @@ consensus_router = APIRouter(prefix="/consensus", tags=["Consensus"])
 assets_router = APIRouter(prefix="/assets", tags=["Regulated Assets"])
 sectors_router = APIRouter(prefix="/sectors", tags=["Sector Analysis"])
 settings_router = APIRouter(prefix="/settings", tags=["Settings"])
+commodities_router = APIRouter(prefix="/commodities", tags=["Commodities"])
 
 security = HTTPBearer(auto_error=False)
 
@@ -2655,6 +2656,368 @@ async def get_sector_status(user: dict = Depends(get_current_user)):
     return {"running": sector_analysis_status["running"]}
 
 
+# ============ COMMODITIES ============
+
+COMMODITIES_LIST = [
+    {"ticker": "GC=F", "name": "Or", "category": "Métaux précieux", "unit": "USD/oz"},
+    {"ticker": "SI=F", "name": "Argent", "category": "Métaux précieux", "unit": "USD/oz"},
+    {"ticker": "PL=F", "name": "Platine", "category": "Métaux précieux", "unit": "USD/oz"},
+    {"ticker": "PA=F", "name": "Palladium", "category": "Métaux précieux", "unit": "USD/oz"},
+    {"ticker": "CL=F", "name": "Pétrole WTI", "category": "Énergie", "unit": "USD/baril"},
+    {"ticker": "BZ=F", "name": "Pétrole Brent", "category": "Énergie", "unit": "USD/baril"},
+    {"ticker": "NG=F", "name": "Gaz naturel", "category": "Énergie", "unit": "USD/MMBtu"},
+    {"ticker": "RB=F", "name": "Essence", "category": "Énergie", "unit": "USD/gallon"},
+    {"ticker": "HO=F", "name": "Fioul", "category": "Énergie", "unit": "USD/gallon"},
+    {"ticker": "HG=F", "name": "Cuivre", "category": "Métaux industriels", "unit": "USD/lb"},
+    {"ticker": "ALI=F", "name": "Aluminium", "category": "Métaux industriels", "unit": "USD/t"},
+    {"ticker": "ZN=F", "name": "Zinc", "category": "Métaux industriels", "unit": "USD/lb"},
+    {"ticker": "ZW=F", "name": "Blé", "category": "Agriculture", "unit": "USD/boisseau"},
+    {"ticker": "ZC=F", "name": "Maïs", "category": "Agriculture", "unit": "USD/boisseau"},
+    {"ticker": "ZS=F", "name": "Soja", "category": "Agriculture", "unit": "USD/boisseau"},
+    {"ticker": "SB=F", "name": "Sucre", "category": "Agriculture", "unit": "USD/lb"},
+    {"ticker": "KC=F", "name": "Café", "category": "Agriculture", "unit": "USD/lb"},
+    {"ticker": "CC=F", "name": "Cacao", "category": "Agriculture", "unit": "USD/t"},
+    {"ticker": "CT=F", "name": "Coton", "category": "Agriculture", "unit": "USD/lb"},
+    {"ticker": "LBS=F", "name": "Bois", "category": "Agriculture", "unit": "USD/1000bf"},
+    {"ticker": "OJ=F", "name": "Jus d'orange", "category": "Agriculture", "unit": "USD/lb"},
+    {"ticker": "LC=F", "name": "Bétail", "category": "Agriculture", "unit": "USD/lb"},
+    {"ticker": "LE=F", "name": "Bétail vivant", "category": "Agriculture", "unit": "USD/lb"},
+    {"ticker": "HE=F", "name": "Porc maigre", "category": "Agriculture", "unit": "USD/lb"},
+    {"ticker": "UX1!=F", "name": "Uranium", "category": "Énergie", "unit": "USD/lb"},
+]
+
+commodity_analysis_status = {"running": False}
+
+
+@commodities_router.post("/seed")
+async def seed_commodities(user: dict = Depends(get_current_user)):
+    """Seed commodities collection from known list + validate with yfinance"""
+    import yfinance as yf
+
+    inserted = 0
+    updated = 0
+    tickers = [c["ticker"] for c in COMMODITIES_LIST]
+
+    try:
+        data = yf.download(tickers, period="5d", progress=False, threads=True)
+    except Exception:
+        data = None
+
+    for item in COMMODITIES_LIST:
+        ticker = item["ticker"]
+        valid = True
+        if data is not None:
+            try:
+                if len(tickers) == 1:
+                    closes = data["Close"]
+                else:
+                    if ticker not in data["Close"].columns:
+                        valid = False
+                        continue
+                    closes = data["Close"][ticker]
+                if closes.dropna().empty:
+                    valid = False
+            except Exception:
+                valid = False
+
+        if not valid:
+            continue
+
+        doc = {
+            "ticker": ticker,
+            "name": item["name"],
+            "category": item["category"],
+            "unit": item["unit"],
+            "is_active": True,
+        }
+
+        existing = await db.commodities.find_one({"ticker": ticker})
+        if existing:
+            await db.commodities.update_one({"ticker": ticker}, {"$set": doc})
+            updated += 1
+        else:
+            doc["id"] = f"comm_{uuid.uuid4().hex[:12]}"
+            doc["created_at"] = datetime.now(timezone.utc).isoformat()
+            await db.commodities.insert_one(doc)
+            inserted += 1
+
+    return {"message": f"Matières premières: {inserted} ajoutées, {updated} mises à jour", "total": inserted + updated}
+
+
+@commodities_router.get("/list")
+async def list_commodities(
+    category: Optional[str] = None,
+    search: Optional[str] = None,
+    sort_by: str = "name",
+    sort_order: str = "asc",
+    variation_period: str = "1d",
+    user: dict = Depends(get_current_user)
+):
+    """List all commodities with cached prices and scores"""
+    query = {"is_active": True}
+    if category:
+        query["category"] = category
+    if search:
+        query["$or"] = [
+            {"ticker": {"$regex": search, "$options": "i"}},
+            {"name": {"$regex": search, "$options": "i"}}
+        ]
+
+    change_field_map = {
+        "1d": "cached_change_1d", "5d": "cached_change_5d", "1mo": "cached_change_1mo",
+        "3mo": "cached_change_3mo", "6mo": "cached_change_6mo", "1y": "cached_change_1y",
+    }
+
+    if sort_by == "price":
+        mongo_sort = "cached_price"
+    elif sort_by == "change":
+        mongo_sort = change_field_map.get(variation_period, "cached_change_1d")
+    elif sort_by == "score_market":
+        mongo_sort = "score_market"
+    elif sort_by == "score_technical":
+        mongo_sort = "score_technical"
+    else:
+        mongo_sort = sort_by
+
+    direction = 1 if sort_order == "asc" else -1
+    cursor = db.commodities.find(query, {"_id": 0}).sort(mongo_sort, direction)
+    items = await cursor.to_list(length=100)
+
+    change_field = change_field_map.get(variation_period, "cached_change_1d")
+    for item in items:
+        item["current_price"] = item.get("cached_price")
+        item["change_percent"] = item.get(change_field)
+
+    sample = await db.commodities.find_one({"price_updated_at": {"$exists": True}}, {"_id": 0, "price_updated_at": 1})
+
+    return {
+        "commodities": items,
+        "total": len(items),
+        "variation_period": variation_period,
+        "sort_by": sort_by,
+        "sort_order": sort_order,
+        "price_updated_at": sample.get("price_updated_at") if sample else None,
+    }
+
+
+@commodities_router.post("/update-prices")
+async def update_commodity_prices(user: dict = Depends(get_current_user)):
+    """Update commodity price cache"""
+    import yfinance as yf
+
+    items = await db.commodities.find({"is_active": True}, {"_id": 0, "ticker": 1}).to_list(length=None)
+    tickers = [i["ticker"] for i in items]
+    if not tickers:
+        return {"message": "Aucune matière première"}
+
+    days_back_map = {"1d": 1, "5d": 5, "1mo": 21, "3mo": 63, "6mo": 126, "1y": 252}
+
+    try:
+        data = yf.download(tickers, period="2y", progress=False, threads=True)
+        for ticker in tickers:
+            try:
+                if len(tickers) == 1:
+                    closes = data["Close"]
+                else:
+                    if ticker not in data["Close"].columns:
+                        continue
+                    closes = data["Close"][ticker]
+                closes = closes.dropna()
+                if len(closes) == 0:
+                    continue
+
+                current = float(closes.iloc[-1])
+                update_fields = {
+                    "cached_price": round(current, 2),
+                    "price_updated_at": datetime.now(timezone.utc).isoformat()
+                }
+                for period_key, days in days_back_map.items():
+                    idx = min(days, len(closes) - 1)
+                    if idx > 0:
+                        compare = float(closes.iloc[-idx - 1])
+                        if compare and not pd.isna(compare) and compare != 0:
+                            change = ((current - compare) / compare) * 100
+                            update_fields[f"cached_change_{period_key}"] = round(change, 2)
+
+                await db.commodities.update_one({"ticker": ticker}, {"$set": update_fields})
+            except Exception as e:
+                logger.debug(f"Commodity price error {ticker}: {e}")
+    except Exception as e:
+        logger.error(f"Commodity price fetch error: {e}")
+
+    return {"message": f"Prix mis à jour pour {len(tickers)} matières premières"}
+
+
+@commodities_router.post("/analyze")
+async def analyze_commodities(user: dict = Depends(get_current_user)):
+    """Run AI sentiment + technical analysis on all commodities (background)"""
+    if commodity_analysis_status["running"]:
+        return {"message": "Analyse déjà en cours", "status": "running"}
+    asyncio.create_task(_run_commodity_analysis(user["user_id"]))
+    return {"message": "Analyse des matières premières lancée", "status": "started"}
+
+
+@commodities_router.get("/analysis-status")
+async def commodity_analysis_status_endpoint(user: dict = Depends(get_current_user)):
+    return {"running": commodity_analysis_status["running"]}
+
+
+async def _run_commodity_analysis(user_id: str):
+    """Background: technical analysis + AI sentiment for each commodity"""
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    from ddgs import DDGS
+    import json as json_module
+    import re
+
+    commodity_analysis_status["running"] = True
+    try:
+        items = await db.commodities.find({"is_active": True}, {"_id": 0}).to_list(length=None)
+        if not items:
+            return
+
+        # 1. Technical score for each commodity
+        for item in items:
+            tech_indicators, tech_ctx = calculate_technical_indicators(item["ticker"])
+            tech_score = calculate_technical_score(tech_indicators) if tech_indicators else 5
+            await db.commodities.update_one(
+                {"ticker": item["ticker"]},
+                {"$set": {"score_technical": tech_score, "tech_updated_at": datetime.now(timezone.utc).isoformat()}}
+            )
+
+        # 2. AI sentiment analysis (batch all commodities)
+        names = [f"{i['name']} ({i['ticker']})" for i in items]
+        names_str = ", ".join(names)
+
+        # Web search for commodity news
+        ddgs = DDGS()
+        news_texts = []
+        for q in [
+            f"commodity prices today market analysis {datetime.now().strftime('%B %Y')}",
+            f"gold oil copper wheat market outlook {datetime.now().strftime('%B %Y')}",
+            f"commodities bull bear sentiment {datetime.now().strftime('%B %Y')}",
+        ]:
+            try:
+                results = list(ddgs.text(q, max_results=5))
+                for r in results:
+                    news_texts.append(f"• {r.get('title','')}: {r.get('body','')[:300]}")
+            except Exception:
+                pass
+
+        news_context = "\n".join(news_texts[:20])
+
+        prompt = f"""Analyse le sentiment de marché pour chaque matière première listée ci-dessous.
+Utilise les actualités fournies pour évaluer la tendance.
+
+Matières premières: {names_str}
+
+Actualités récentes:
+{news_context}
+
+Réponds en JSON strict:
+{{
+  "analyses": [
+    {{"ticker": "GC=F", "score_market": 7, "sentiment": "Haussier", "reason": "Explication courte 1-2 phrases"}},
+    ...
+  ]
+}}
+
+Règles:
+- score_market de 1 (très baissier) à 10 (très haussier)
+- sentiment: "Haussier", "Baissier", ou "Neutre"
+- Donne une raison spécifique basée sur les actualités pour chaque matière
+- Inclus TOUTES les matières premières listées"""
+
+        # Call 3 models in parallel
+        model_configs = [
+            ("openai", "gpt-5.2"),
+            ("gemini", "gemini-3-flash-preview"),
+            ("anthropic", "claude-sonnet-4-5-20250929"),
+        ]
+
+        async def call_model(provider, model):
+            try:
+                chat = LlmChat(
+                    api_key=EMERGENT_LLM_KEY,
+                    session_id=f"comm_{provider}_{uuid.uuid4().hex[:8]}",
+                    system_message="Tu es un analyste expert en matières premières. Réponds en JSON uniquement."
+                ).with_model(provider, model)
+                resp = await chat.send_message(UserMessage(text=prompt))
+                match = re.search(r'\{[\s\S]*\}', resp)
+                if match:
+                    return json_module.loads(match.group())
+            except Exception as e:
+                logger.error(f"Commodity AI {provider} error: {e}")
+            return {"analyses": []}
+
+        results = await asyncio.gather(*[call_model(p, m) for p, m in model_configs])
+
+        # Combine: average scores from all models, GPT-5.2 synthesizes reasons
+        ticker_scores = {}
+        for result in results:
+            for entry in result.get("analyses", []):
+                t = entry.get("ticker", "")
+                if t not in ticker_scores:
+                    ticker_scores[t] = {"scores": [], "sentiments": [], "reasons": []}
+                ticker_scores[t]["scores"].append(entry.get("score_market", 5))
+                ticker_scores[t]["sentiments"].append(entry.get("sentiment", "Neutre"))
+                ticker_scores[t]["reasons"].append(entry.get("reason", ""))
+
+        # GPT-5.2 synthesis
+        synthesis_input = json_module.dumps(ticker_scores, ensure_ascii=False)
+        try:
+            synth_chat = LlmChat(
+                api_key=EMERGENT_LLM_KEY,
+                session_id=f"comm_synth_{uuid.uuid4().hex[:8]}",
+                system_message="Tu synthétises les analyses de 3 modèles IA sur les matières premières. Réponds en JSON."
+            ).with_model("openai", "gpt-5.2")
+
+            synth_prompt = f"""Voici les analyses de 3 modèles IA pour chaque matière première:
+{synthesis_input}
+
+Pour chaque ticker, produis un score final et une synthèse.
+JSON:
+{{
+  "analyses": [
+    {{"ticker": "GC=F", "score_market": 7, "sentiment": "Haussier", "reason": "Synthèse 1-2 phrases"}},
+    ...
+  ]
+}}"""
+            synth_resp = await synth_chat.send_message(UserMessage(text=synth_prompt))
+            match = re.search(r'\{[\s\S]*\}', synth_resp)
+            if match:
+                final = json_module.loads(match.group())
+                for entry in final.get("analyses", []):
+                    await db.commodities.update_one(
+                        {"ticker": entry["ticker"]},
+                        {"$set": {
+                            "score_market": entry.get("score_market", 5),
+                            "sentiment": entry.get("sentiment", "Neutre"),
+                            "sentiment_reason": entry.get("reason", ""),
+                            "sentiment_updated_at": datetime.now(timezone.utc).isoformat()
+                        }}
+                    )
+        except Exception as e:
+            logger.error(f"Commodity synthesis error: {e}")
+            # Fallback: use averaged scores
+            for ticker, data in ticker_scores.items():
+                avg = round(sum(data["scores"]) / len(data["scores"])) if data["scores"] else 5
+                await db.commodities.update_one(
+                    {"ticker": ticker},
+                    {"$set": {
+                        "score_market": avg,
+                        "sentiment": "Haussier" if avg >= 6 else ("Baissier" if avg <= 4 else "Neutre"),
+                        "sentiment_reason": data["reasons"][0] if data["reasons"] else "",
+                        "sentiment_updated_at": datetime.now(timezone.utc).isoformat()
+                    }}
+                )
+
+        logger.info("Commodity analysis complete")
+    except Exception as e:
+        logger.error(f"Commodity analysis failed: {e}")
+    finally:
+        commodity_analysis_status["running"] = False
+
+
 # ============ SETTINGS & AUTOMATIONS ============
 
 DEFAULT_AI_CONFIG = {
@@ -2667,11 +3030,12 @@ DEFAULT_AUTOMATIONS = {
     "scan_assets": {"enabled": False, "frequency": "daily", "last_run": None, "last_result": None, "next_run": None},
     "update_prices": {"enabled": False, "frequency": "6h", "last_run": None, "last_result": None, "next_run": None},
     "sector_analysis": {"enabled": False, "frequency": "daily", "last_run": None, "last_result": None, "next_run": None},
+    "commodity_analysis": {"enabled": False, "frequency": "daily", "last_run": None, "last_result": None, "next_run": None},
 }
 
 # Global automation state
 automation_tasks = {}
-automation_logs = {"scan_assets": [], "update_prices": [], "sector_analysis": []}
+automation_logs = {"scan_assets": [], "update_prices": [], "sector_analysis": [], "commodity_analysis": []}
 
 
 async def _get_user_settings(user_id: str) -> dict:
@@ -2680,12 +3044,28 @@ async def _get_user_settings(user_id: str) -> dict:
         settings = {
             "user_id": user_id,
             "ai_config": DEFAULT_AI_CONFIG,
-            "automations": DEFAULT_AUTOMATIONS,
+            "automations": DEFAULT_AUTOMATIONS.copy(),
             "notifications": True,
             "language": "fr",
         }
         await db.user_settings.insert_one(settings)
         settings.pop("_id", None)
+    else:
+        # Merge any missing automation keys from DEFAULT_AUTOMATIONS
+        updated = False
+        if "automations" not in settings:
+            settings["automations"] = DEFAULT_AUTOMATIONS.copy()
+            updated = True
+        else:
+            for key, default_val in DEFAULT_AUTOMATIONS.items():
+                if key not in settings["automations"]:
+                    settings["automations"][key] = default_val.copy()
+                    updated = True
+        if updated:
+            await db.user_settings.update_one(
+                {"user_id": user_id},
+                {"$set": {"automations": settings["automations"]}}
+            )
     return settings
 
 
@@ -2840,8 +3220,30 @@ async def _run_auto_sector_analysis():
     automation_logs["sector_analysis"] = automation_logs["sector_analysis"][-10:]
 
 
+async def _run_auto_commodity_analysis():
+    """Auto-run commodity analysis"""
+    log_entry = {"started_at": datetime.now(timezone.utc).isoformat(), "type": "commodity_analysis"}
+    try:
+        await _run_commodity_analysis("system")
+        log_entry["result"] = "Analyse matières premières terminée"
+        log_entry["success"] = True
+        await db.user_settings.update_many(
+            {"automations.commodity_analysis.enabled": True},
+            {"$set": {
+                "automations.commodity_analysis.last_run": datetime.now(timezone.utc).isoformat(),
+                "automations.commodity_analysis.last_result": log_entry["result"]
+            }}
+        )
+    except Exception as e:
+        log_entry["result"] = str(e)
+        log_entry["success"] = False
+    log_entry["finished_at"] = datetime.now(timezone.utc).isoformat()
+    automation_logs["commodity_analysis"].append(log_entry)
+    automation_logs["commodity_analysis"] = automation_logs["commodity_analysis"][-10:]
+
+
 FREQ_SECONDS = {"1h": 3600, "6h": 21600, "12h": 43200, "daily": 86400, "weekly": 604800}
-AUTO_RUNNERS = {"scan_assets": _run_auto_scan, "update_prices": _run_auto_price_update, "sector_analysis": _run_auto_sector_analysis}
+AUTO_RUNNERS = {"scan_assets": _run_auto_scan, "update_prices": _run_auto_price_update, "sector_analysis": _run_auto_sector_analysis, "commodity_analysis": _run_auto_commodity_analysis}
 
 
 async def _automation_loop(name: str, frequency: str):
@@ -2879,6 +3281,7 @@ api_router.include_router(auth_router)
 api_router.include_router(consensus_router)
 api_router.include_router(assets_router)
 api_router.include_router(sectors_router)
+api_router.include_router(commodities_router)
 api_router.include_router(settings_router)
 app.include_router(api_router)
 

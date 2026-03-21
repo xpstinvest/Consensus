@@ -28,7 +28,8 @@ import {
   ChevronUp,
   Database,
   Layers,
-  Settings
+  Settings,
+  Gem
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
@@ -280,6 +281,11 @@ const Suggestions = () => {
             <Link to="/secteurs">
               <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
                 <Layers className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Secteurs</span>
+              </Button>
+            </Link>
+            <Link to="/matieres-premieres">
+              <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
+                <Gem className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Matières</span>
               </Button>
             </Link>
           </nav>

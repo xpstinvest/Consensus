@@ -9,7 +9,7 @@ import {
   BarChart3, Sun, Moon, LogOut, Loader2, User,
   TrendingUp, TrendingDown, RefreshCw, FileSearch,
   ListOrdered, Database, Layers, ArrowUpRight, ArrowDownRight,
-  Clock, Sparkles, AlertCircle, Settings
+  Clock, Sparkles, AlertCircle, Settings, Gem
 } from 'lucide-react';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
@@ -125,6 +125,11 @@ const SectorsPage = () => {
             <Button variant="secondary" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 bg-primary/10 border border-primary/20 text-primary text-caption sm:text-body-sm">
               <Layers className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Secteurs</span>
             </Button>
+            <Link to="/matieres-premieres">
+              <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
+                <Gem className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Matières</span>
+              </Button>
+            </Link>
           </nav>
 
           <div className="flex items-center gap-1 sm:gap-3">
