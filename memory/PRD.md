@@ -55,8 +55,9 @@ Application en francais permettant de generer une liste de titres financiers en 
 - [x] Settings page with AI config + automations (2026-03-16)
 - [x] Automation scheduler system (2026-03-16)
 - [x] Settings gear icon on all pages (2026-03-16)
+- [x] Commodities Analysis Page (2026-03-21) - 22 matières premières avec scores Marché/Technique, sentiment IA
 
 ## Backlog
-- P1: Export PDF/CSV
-- P2: Price Alerts
-- P3: Expand scraper sources (more markets)
+- P1: Export PDF/CSV - Boutons export pour résultats d'analyse et listes d'actifs
+- P2: Price Alerts - Alertes de prix sur watchlist
+- P3: Expand scraper sources (marchés IT, ES, Asie)
