@@ -56,6 +56,8 @@ Application en francais permettant de generer une liste de titres financiers en 
 - [x] Automation scheduler system (2026-03-16)
 - [x] Settings gear icon on all pages (2026-03-16)
 - [x] Commodities Analysis Page (2026-03-21) - 22 matières premières avec scores Marché/Technique, sentiment IA
+- [x] Commodities Actions Column (2026-03-21) - Graphique, Recherche, Watchlist ajoutés au tableau matières premières
+- [x] Dashboard Trash2 import fix (2026-03-21) - Correction bug import lucide-react
 
 ## Backlog
 - P1: Export PDF/CSV - Boutons export pour résultats d'analyse et listes d'actifs

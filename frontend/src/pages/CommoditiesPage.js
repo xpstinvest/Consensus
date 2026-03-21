@@ -10,8 +10,10 @@ import {
   BarChart3, Sun, Moon, LogOut, Loader2, User, Settings,
   FileSearch, ListOrdered, Database, Layers, Gem,
   TrendingUp, TrendingDown, Minus, RefreshCw, Clock,
-  ArrowUpDown, ArrowUp, ArrowDown, Sparkles, Search
+  ArrowUpDown, ArrowUp, ArrowDown, Sparkles, Search,
+  LineChart, Star
 } from 'lucide-react';
+import StockChartPopup from '../components/StockChartPopup';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -45,6 +47,7 @@ const CommoditiesPage = () => {
   const [sortBy, setSortBy] = useState('name');
   const [sortOrder, setSortOrder] = useState('asc');
   const [priceUpdatedAt, setPriceUpdatedAt] = useState(null);
+  const [chartSymbol, setChartSymbol] = useState(null);
 
   const getAuthHeaders = () => ({ Authorization: `Bearer ${token}` });
 
@@ -142,6 +145,30 @@ const CommoditiesPage = () => {
 
   const handleLogout = () => { logout(); navigate('/login'); };
 
+  const addToWatchlist = async (ticker, name) => {
+    try {
+      await axios.post(
+        `${API}/consensus/watchlist`,
+        { 
+          ticker, 
+          name: name || ticker,
+          asset_type: 'commodity',
+          timeframe: 'moyen terme'
+        },
+        { headers: getAuthHeaders(), withCredentials: true }
+      );
+      toast.success(`${name || ticker} ajouté à la watchlist`);
+    } catch (error) {
+      if (error.response?.status === 400 && error.response?.data?.detail?.includes?.('déjà')) {
+        toast.info('Déjà dans la watchlist');
+      } else {
+        const detail = error.response?.data?.detail;
+        const msg = typeof detail === 'string' ? detail : 'Erreur lors de l\'ajout';
+        toast.error(msg);
+      }
+    }
+  };
+
   const ScoreBadge = ({ score, type }) => {
     if (!score && score !== 0) return <span className="text-muted-foreground">-</span>;
     const colors = score >= 7 ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
@@ -158,6 +185,9 @@ const CommoditiesPage = () => {
 
   return (
     <div className="min-h-screen bg-background" data-testid="commodities-page">
+      {chartSymbol && (
+        <StockChartPopup symbol={chartSymbol} onClose={() => setChartSymbol(null)} />
+      )}
       <header className="glass border-b border-border sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-2 sm:gap-3">
@@ -299,6 +329,7 @@ const CommoditiesPage = () => {
                       <span className="inline-flex items-center gap-1 justify-center">TECHNIQUE <SortIcon col="score_technical" /></span>
                     </th>
                     <th className="text-left py-2 px-3 text-label text-muted-foreground hidden lg:table-cell">SENTIMENT</th>
+                    <th className="text-right py-2 px-3 text-label text-muted-foreground">ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -345,6 +376,40 @@ const CommoditiesPage = () => {
                             )}
                           </div>
                         ) : <span className="text-muted-foreground text-caption">-</span>}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            className="w-7 h-7"
+                            onClick={() => setChartSymbol(item.ticker)}
+                            title="Voir le graphique"
+                            data-testid={`chart-btn-${item.ticker}`}
+                          >
+                            <LineChart className="w-4 h-4" />
+                          </Button>
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            className="w-7 h-7"
+                            onClick={() => navigate(`/dashboard?ticker=${item.ticker}`)}
+                            title="Analyser en détail"
+                            data-testid={`analyze-btn-${item.ticker}`}
+                          >
+                            <Search className="w-4 h-4" />
+                          </Button>
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            className="w-7 h-7"
+                            onClick={() => addToWatchlist(item.ticker, item.name)}
+                            title="Ajouter à la watchlist"
+                            data-testid={`watchlist-btn-${item.ticker}`}
+                          >
+                            <Star className="w-4 h-4 text-yellow-400" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -10,7 +10,7 @@ import axios from 'axios';
 import {
   BarChart3, Sun, Moon, LogOut, Search, Loader2, TrendingUp, TrendingDown, Minus,
   Clock, Brain, ChevronRight, ExternalLink, User, Star, RefreshCw, ListOrdered,
-  FileSearch, LineChart, Zap, Activity, GitCompare, Globe, Database, Layers, Settings, Gem
+  FileSearch, LineChart, Zap, Activity, GitCompare, Globe, Database, Layers, Settings, Gem, Trash2
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
 
