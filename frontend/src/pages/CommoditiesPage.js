@@ -1,21 +1,29 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 import { toast } from 'sonner';
 import axios from 'axios';
 import {
-  BarChart3, Sun, Moon, LogOut, Loader2, User, Settings,
-  FileSearch, ListOrdered, Database, Layers, Gem,
-  TrendingUp, TrendingDown, Minus, RefreshCw, Clock,
-  ArrowUpDown, ArrowUp, ArrowDown, Sparkles, Search,
-  LineChart, Star
+  Loader2,
+  Gem,
+  TrendingUp,
+  TrendingDown,
+  Minus,
+  Clock,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Sparkles,
+  Search,
+  LineChart,
+  Star
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
-
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+import AppHeader from '../components/AppHeader';
+import usePolling from '../hooks/usePolling';
+import { API, authHeaders, getErrorMessage } from '../lib/api';
 
 const CATEGORIES = [
   { value: 'all', label: 'Toutes' },
@@ -33,8 +41,8 @@ const PERIODS = [
 
 const CommoditiesPage = () => {
   const navigate = useNavigate();
-  const { user, logout, token, isAuthenticated, loading: authLoading } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const { token, isAuthenticated, loading: authLoading } = useAuth();
+  const startPolling = usePolling();
 
   const [commodities, setCommodities] = useState([]);
   const [total, setTotal] = useState(0);
@@ -43,13 +51,12 @@ const CommoditiesPage = () => {
   const [seeding, setSeeding] = useState(false);
   const [category, setCategory] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [variationPeriod, setVariationPeriod] = useState('1d');
   const [sortBy, setSortBy] = useState('name');
   const [sortOrder, setSortOrder] = useState('asc');
   const [priceUpdatedAt, setPriceUpdatedAt] = useState(null);
   const [chartSymbol, setChartSymbol] = useState(null);
-
-  const getAuthHeaders = () => ({ Authorization: `Bearer ${token}` });
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) navigate('/login');
@@ -60,13 +67,13 @@ const CommoditiesPage = () => {
     try {
       const params = new URLSearchParams();
       if (category && category !== 'all') params.append('category', category);
-      if (searchTerm) params.append('search', searchTerm);
+      if (debouncedSearch) params.append('search', debouncedSearch);
       params.append('sort_by', sortBy);
       params.append('sort_order', sortOrder);
       params.append('variation_period', variationPeriod);
 
       const res = await axios.get(`${API}/commodities/list?${params}`, {
-        headers: getAuthHeaders(), withCredentials: true
+        headers: authHeaders(token), withCredentials: true
       });
       setCommodities(res.data.commodities);
       setTotal(res.data.total);
@@ -76,7 +83,12 @@ const CommoditiesPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [category, searchTerm, sortBy, sortOrder, variationPeriod, token]);
+  }, [category, debouncedSearch, sortBy, sortOrder, variationPeriod, token]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
 
   useEffect(() => {
     if (isAuthenticated) fetchData();
@@ -87,16 +99,16 @@ const CommoditiesPage = () => {
     toast.info('Initialisation des matières premières...');
     try {
       const res = await axios.post(`${API}/commodities/seed`, {}, {
-        headers: getAuthHeaders(), withCredentials: true, timeout: 60000
+        headers: authHeaders(token), withCredentials: true, timeout: 60000
       });
       toast.success(res.data.message);
       // Also update prices
       await axios.post(`${API}/commodities/update-prices`, {}, {
-        headers: getAuthHeaders(), withCredentials: true, timeout: 120000
+        headers: authHeaders(token), withCredentials: true, timeout: 120000
       });
       toast.success('Prix mis à jour');
       fetchData();
-    } catch (error) {
+    } catch {
       toast.error('Erreur lors de l\'initialisation');
     } finally {
       setSeeding(false);
@@ -108,12 +120,12 @@ const CommoditiesPage = () => {
     toast.info('Analyse IA en cours... 3 modèles + synthèse GPT-5.2');
     try {
       await axios.post(`${API}/commodities/analyze`, {}, {
-        headers: getAuthHeaders(), withCredentials: true
+        headers: authHeaders(token), withCredentials: true
       });
-      const poll = setInterval(async () => {
+      const poll = startPolling(async () => {
         try {
           const s = await axios.get(`${API}/commodities/analysis-status`, {
-            headers: getAuthHeaders(), withCredentials: true
+            headers: authHeaders(token), withCredentials: true
           });
           if (!s.data.running) {
             clearInterval(poll);
@@ -123,7 +135,7 @@ const CommoditiesPage = () => {
           }
         } catch { /* ignore */ }
       }, 5000);
-    } catch (error) {
+    } catch {
       toast.error('Erreur');
       setAnalyzing(false);
     }
@@ -143,8 +155,6 @@ const CommoditiesPage = () => {
     return sortOrder === 'asc' ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />;
   };
 
-  const handleLogout = () => { logout(); navigate('/login'); };
-
   const addToWatchlist = async (ticker, name) => {
     try {
       await axios.post(
@@ -153,18 +163,16 @@ const CommoditiesPage = () => {
           ticker, 
           name: name || ticker,
           asset_type: 'commodity',
-          timeframe: 'moyen terme'
+          timeframe: 'moyen_terme'
         },
-        { headers: getAuthHeaders(), withCredentials: true }
+        { headers: authHeaders(token), withCredentials: true }
       );
       toast.success(`${name || ticker} ajouté à la watchlist`);
     } catch (error) {
-      if (error.response?.status === 400 && error.response?.data?.detail?.includes?.('déjà')) {
+      if (error.response?.status === 400) {
         toast.info('Déjà dans la watchlist');
       } else {
-        const detail = error.response?.data?.detail;
-        const msg = typeof detail === 'string' ? detail : 'Erreur lors de l\'ajout';
-        toast.error(msg);
+        toast.error(getErrorMessage(error, "Erreur lors de l'ajout"));
       }
     }
   };
@@ -188,37 +196,10 @@ const CommoditiesPage = () => {
       {chartSymbol && (
         <StockChartPopup symbol={chartSymbol} onClose={() => setChartSymbol(null)} />
       )}
-      <header className="glass border-b border-border sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="w-8 h-8 bg-primary/15 border border-primary/30 rounded-lg flex items-center justify-center">
-              <BarChart3 className="w-4 h-4 text-primary" />
-            </div>
-            <span className="text-body sm:text-h3 font-semibold">Consensus<span className="text-primary">AI</span></span>
-          </div>
-          <nav className="flex items-center gap-1">
-            <Link to="/dashboard"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><FileSearch className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Recherche</span></Button></Link>
-            <Link to="/suggestions"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><ListOrdered className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Liste</span></Button></Link>
-            <Link to="/assets"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><Database className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Actifs</span></Button></Link>
-            <Link to="/secteurs"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><Layers className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Secteurs</span></Button></Link>
-            <Button variant="secondary" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 bg-primary/10 border border-primary/20 text-primary text-caption sm:text-body-sm"><Gem className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Matières</span></Button>
-          </nav>
-          <div className="flex items-center gap-1 sm:gap-3">
-            <Button variant="ghost" size="icon" onClick={toggleTheme} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </Button>
-            <div className="flex items-center gap-1 sm:gap-2 pl-2 sm:pl-3 border-l border-border">
-              <div className="w-7 h-7 sm:w-8 sm:h-8 bg-primary/10 rounded-full flex items-center justify-center">
-                {user?.picture ? <img src={user.picture} alt="" className="w-7 h-7 sm:w-8 sm:h-8 rounded-full" /> : <User className="w-4 h-4 text-primary" />}
-              </div>
-              <Link to="/parametres"><Button variant="ghost" size="icon" className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9"><Settings className="w-4 h-4" /></Button></Link>
-              <Button variant="ghost" size="icon" onClick={handleLogout} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9"><LogOut className="w-4 h-4" /></Button>
-            </div>
-          </div>
-        </div>
-      </header>
+      <div className="app-backdrop" />
+      <AppHeader />
 
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-10 relative z-10">
         {/* Title bar */}
         <div className="card-base p-4 sm:p-6 mb-4 sm:mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

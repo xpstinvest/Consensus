@@ -1,20 +1,33 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useLocation, Link, useSearchParams } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 import { toast } from 'sonner';
 import axios from 'axios';
 import {
-  BarChart3, Sun, Moon, LogOut, Search, Loader2, TrendingUp, TrendingDown, Minus,
-  Clock, Brain, ChevronRight, ExternalLink, User, Star, RefreshCw, ListOrdered,
-  FileSearch, LineChart, Zap, Activity, GitCompare, Globe, Database, Layers, Settings, Gem, Trash2
+  Search,
+  Loader2,
+  TrendingUp,
+  TrendingDown,
+  Minus,
+  Clock,
+  Brain,
+  ChevronRight,
+  ExternalLink,
+  Star,
+  RefreshCw,
+  LineChart,
+  Zap,
+  Activity,
+  GitCompare,
+  Globe,
+  Trash2
 } from 'lucide-react';
 import StockChartPopup from '../components/StockChartPopup';
-
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+import AppHeader from '../components/AppHeader';
+import { API, authHeaders, getErrorMessage } from '../lib/api';
 
 const MODEL_LABELS = {
   'gpt-5.2': 'GPT-5.2',
@@ -26,8 +39,7 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { user, logout, token, isAuthenticated, loading: authLoading } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const { token, isAuthenticated, loading: authLoading } = useAuth();
 
   const [ticker, setTicker] = useState(searchParams.get('ticker') || '');
   const [assetType, setAssetType] = useState('action');
@@ -45,27 +57,25 @@ const Dashboard = () => {
     if (!authLoading && !isAuthenticated && !location.state?.user) navigate('/login');
   }, [authLoading, isAuthenticated, navigate, location.state]);
 
-  useEffect(() => {
-    if (isAuthenticated || location.state?.user) { loadWatchlist(); }
-  }, [isAuthenticated, location.state]);
-
-  const getAuthHeaders = () => token ? { Authorization: `Bearer ${token}` } : {};
-
-  const loadWatchlist = async () => {
+  const loadWatchlist = useCallback(async () => {
     try {
-      const res = await axios.get(`${API}/consensus/watchlist`, { headers: getAuthHeaders(), withCredentials: true });
+      const res = await axios.get(`${API}/consensus/watchlist`, { headers: authHeaders(token), withCredentials: true });
       setWatchlist(res.data);
     } catch (e) { console.error(e); }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    if (isAuthenticated || location.state?.user) { loadWatchlist(); }
+  }, [isAuthenticated, location.state, loadWatchlist]);
 
   const handleSearch = async (e) => {
     e.preventDefault();
     if (!ticker.trim()) { toast.error('Entrez un ticker'); return; }
     setLoading(true); setResult(null); setCompareResults(null);
     try {
-      const res = await axios.post(`${API}/consensus/search`, { ticker: ticker.trim(), asset_type: assetType, timeframe, model }, { headers: getAuthHeaders(), withCredentials: true });
+      const res = await axios.post(`${API}/consensus/search`, { ticker: ticker.trim(), asset_type: assetType, timeframe, model }, { headers: authHeaders(token), withCredentials: true });
       setResult(res.data); toast.success('Analyse générée');
-    } catch (e) { toast.error(e.response?.data?.detail || 'Erreur'); }
+    } catch (e) { toast.error(getErrorMessage(e, 'Erreur')); }
     finally { setLoading(false); }
   };
 
@@ -73,37 +83,35 @@ const Dashboard = () => {
     if (!ticker.trim()) { toast.error('Entrez un ticker'); return; }
     setComparing(true); setResult(null); setCompareResults(null);
     try {
-      const res = await axios.post(`${API}/consensus/compare`, { ticker: ticker.trim(), asset_type: assetType, timeframe }, { headers: getAuthHeaders(), withCredentials: true });
+      const res = await axios.post(`${API}/consensus/compare`, { ticker: ticker.trim(), asset_type: assetType, timeframe }, { headers: authHeaders(token), withCredentials: true });
       setCompareResults(res.data); toast.success('Comparaison générée');
-    } catch (e) { toast.error(e.response?.data?.detail || 'Erreur'); }
+    } catch (e) { toast.error(getErrorMessage(e, 'Erreur')); }
     finally { setComparing(false); }
   };
 
   const addToWatchlist = async () => {
     if (!ticker.trim()) return;
     try {
-      await axios.post(`${API}/consensus/watchlist`, { ticker: ticker.trim(), asset_type: assetType, timeframe }, { headers: getAuthHeaders(), withCredentials: true });
+      await axios.post(`${API}/consensus/watchlist`, { ticker: ticker.trim(), asset_type: assetType, timeframe }, { headers: authHeaders(token), withCredentials: true });
       toast.success('Ajouté'); loadWatchlist();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Erreur'); }
+    } catch (e) { toast.error(getErrorMessage(e, 'Erreur')); }
   };
 
   const removeFromWatchlist = async (id) => {
     try {
-      await axios.delete(`${API}/consensus/watchlist/${id}`, { headers: getAuthHeaders(), withCredentials: true });
-      setWatchlist(watchlist.filter(w => w.id !== id)); toast.success('Supprimé');
-    } catch (e) { toast.error('Erreur'); }
+      await axios.delete(`${API}/consensus/watchlist/${id}`, { headers: authHeaders(token), withCredentials: true });
+      setWatchlist(prev => prev.filter(w => w.id !== id)); toast.success('Supprimé');
+    } catch { toast.error('Erreur'); }
   };
 
   const refreshWatchlistItem = async (id) => {
     setRefreshingId(id);
     try {
-      const res = await axios.post(`${API}/consensus/watchlist/${id}/refresh?model=${model}`, {}, { headers: getAuthHeaders(), withCredentials: true });
+      const res = await axios.post(`${API}/consensus/watchlist/${id}/refresh?model=${model}`, {}, { headers: authHeaders(token), withCredentials: true });
       setResult(res.data); loadWatchlist(); toast.success('Mis à jour');
-    } catch (e) { toast.error('Erreur'); }
+    } catch { toast.error('Erreur'); }
     finally { setRefreshingId(null); }
   };
-
-  const handleLogout = async () => { await logout(); navigate('/'); };
 
   const getBadgeClass = (rec) => {
     if (rec?.includes('ACHETER')) return 'badge-success';
@@ -144,9 +152,8 @@ const Dashboard = () => {
 
   const formatDate = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-  const labels = { action: 'Action', etf: 'ETF', crypto: 'Crypto', obligation: 'Obligation' };
+  const labels = { action: 'Action', etf: 'ETF', crypto: 'Crypto', obligation: 'Obligation', commodity: 'Matière première' };
   const timeLabels = { court_terme: 'Court terme', moyen_terme: 'Moyen terme', long_terme: 'Long terme' };
-  const currentUser = user || location.state?.user;
 
   if (authLoading) return <div className="min-h-screen bg-background flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
 
@@ -265,63 +272,11 @@ const Dashboard = () => {
 
   return (
     <div className="min-h-screen bg-background" data-testid="dashboard-page">
-      <div className="fixed inset-0 grid-pattern opacity-40 pointer-events-none" />
+      <div className="app-backdrop" />
       
-      {/* Header */}
-      <header className="glass border-b border-border sticky top-0 z-50">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="w-8 h-8 bg-primary/15 border border-primary/30 rounded-lg flex items-center justify-center">
-              <BarChart3 className="w-4 h-4 text-primary" />
-            </div>
-            <span className="text-body sm:text-h3 font-semibold">Consensus<span className="text-primary">AI</span></span>
-          </div>
+      <AppHeader />
 
-          <nav className="flex items-center gap-1">
-            <Button variant="secondary" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 bg-primary/10 border border-primary/20 text-primary text-caption sm:text-body-sm">
-              <FileSearch className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Recherche</span>
-            </Button>
-            <Link to="/suggestions">
-              <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
-                <ListOrdered className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Liste</span>
-              </Button>
-            </Link>
-            <Link to="/assets">
-              <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
-                <Database className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Actifs EU</span>
-              </Button>
-            </Link>
-            <Link to="/secteurs">
-              <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
-                <Layers className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Secteurs</span>
-              </Button>
-            </Link>
-            <Link to="/matieres-premieres">
-              <Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm">
-                <Gem className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Matières</span>
-              </Button>
-            </Link>
-          </nav>
-
-          <div className="flex items-center gap-1 sm:gap-3">
-            <Button variant="ghost" size="icon" onClick={toggleTheme} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </Button>
-            <div className="flex items-center gap-1 sm:gap-2 pl-2 sm:pl-3 border-l border-border">
-              <div className="w-7 h-7 sm:w-8 sm:h-8 bg-primary/10 rounded-full flex items-center justify-center">
-                {currentUser?.picture ? <img src={currentUser.picture} alt="" className="w-7 h-7 sm:w-8 sm:h-8 rounded-full" /> : <User className="w-4 h-4 text-primary" />}
-              </div>
-              <span className="text-body-sm hidden lg:block">{currentUser?.name}</span>
-              <Link to="/parametres"><Button variant="ghost" size="icon" className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9"><Settings className="w-4 h-4" /></Button></Link>
-              <Button variant="ghost" size="icon" onClick={handleLogout} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">
-                <LogOut className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-8 relative z-10">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-10 relative z-10">
         <div className="space-y-4 sm:space-y-6">
             {/* Search */}
             <div className="card-base p-4 sm:p-6">
@@ -422,6 +377,40 @@ const Dashboard = () => {
                         <Button variant="ghost" size="icon" className="w-8 h-8" onClick={() => removeFromWatchlist(item.id)}><Trash2 className="w-4 h-4 text-red-400" /></Button>
                       </div>
                     </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Loading state */}
+            {(loading || comparing) && (
+              <div className="card-base p-6 space-y-4 animate-fadeIn" data-testid="analysis-loading">
+                <div className="flex items-center gap-3">
+                  <div className="section-icon"><Loader2 className="w-5 h-5 animate-spin" /></div>
+                  <div>
+                    <p className="text-body font-semibold">{comparing ? 'Comparaison des 3 IA en cours…' : 'Analyse en cours…'}</p>
+                    <p className="text-body-sm text-muted-foreground">Récupération des données de marché et des actualités</p>
+                  </div>
+                </div>
+                <div className="space-y-2.5">
+                  <div className="h-3 rounded-full bg-secondary animate-pulse w-11/12" />
+                  <div className="h-3 rounded-full bg-secondary animate-pulse w-9/12" />
+                  <div className="h-3 rounded-full bg-secondary animate-pulse w-10/12" />
+                </div>
+              </div>
+            )}
+
+            {/* Empty state */}
+            {!result && !compareResults && !loading && !comparing && (
+              <div className="card-base p-8 sm:p-12 text-center border-dashed" data-testid="dashboard-empty">
+                <div className="logo-mark w-12 h-12 rounded-2xl mx-auto mb-4"><Zap className="w-5 h-5" /></div>
+                <h3 className="text-h3 mb-1.5">Prêt pour une analyse</h3>
+                <p className="text-body-sm text-muted-foreground max-w-sm mx-auto mb-5">
+                  Saisissez un ticker (AAPL, MC.PA, BTC-USD…) puis lancez l'analyse, ou comparez l'avis des 3 IA.
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {['AAPL', 'NVDA', 'MC.PA', 'BTC-USD'].map((t) => (
+                    <button key={t} type="button" onClick={() => setTicker(t)} className="pill-default !py-1.5 font-mono">{t}</button>
                   ))}
                 </div>
               </div>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Switch } from '../components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
@@ -8,12 +8,25 @@ import { useTheme } from '../context/ThemeContext';
 import { toast } from 'sonner';
 import axios from 'axios';
 import {
-  BarChart3, Sun, Moon, LogOut, Settings, User, Loader2,
-  FileSearch, ListOrdered, Database, Layers, Bot, Zap,
-  Clock, Check, X, RefreshCw, ChevronRight, Plus, Minus, Gem
+  Sun,
+  Moon,
+  Settings,
+  User,
+  Loader2,
+  Database,
+  Layers,
+  Bot,
+  Zap,
+  Clock,
+  Check,
+  RefreshCw,
+  ChevronRight,
+  Plus,
+  Gem
 } from 'lucide-react';
-
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+import AppHeader from '../components/AppHeader';
+import usePolling from '../hooks/usePolling';
+import { API, authHeaders, getErrorMessage } from '../lib/api';
 
 const AI_MODELS = [
   { value: 'gpt-5.2', label: 'GPT-5.2' },
@@ -44,15 +57,14 @@ const AUTOMATION_INFO = {
 
 const SettingsPage = () => {
   const navigate = useNavigate();
-  const { user, logout, token, isAuthenticated, loading: authLoading } = useAuth();
+  const { user, token, isAuthenticated, loading: authLoading } = useAuth();
+  const startPolling = usePolling();
   const { theme, toggleTheme } = useTheme();
 
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [runningAuto, setRunningAuto] = useState({});
-
-  const getAuthHeaders = () => ({ Authorization: `Bearer ${token}` });
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) navigate('/login');
@@ -62,7 +74,7 @@ const SettingsPage = () => {
     setLoading(true);
     try {
       const res = await axios.get(`${API}/settings/`, {
-        headers: getAuthHeaders(), withCredentials: true
+        headers: authHeaders(token), withCredentials: true
       });
       setSettings(res.data);
     } catch (error) {
@@ -123,15 +135,15 @@ const SettingsPage = () => {
     setSaving(true);
     try {
       await Promise.all([
-        axios.put(`${API}/settings/ai-config`, settings.ai_config, { headers: getAuthHeaders(), withCredentials: true }),
-        axios.put(`${API}/settings/automations`, settings.automations, { headers: getAuthHeaders(), withCredentials: true }),
+        axios.put(`${API}/settings/ai-config`, settings.ai_config, { headers: authHeaders(token), withCredentials: true }),
+        axios.put(`${API}/settings/automations`, settings.automations, { headers: authHeaders(token), withCredentials: true }),
         axios.put(`${API}/settings/preferences`, {
           notifications: settings.notifications,
           language: settings.language
-        }, { headers: getAuthHeaders(), withCredentials: true })
+        }, { headers: authHeaders(token), withCredentials: true })
       ]);
       toast.success('Paramètres enregistrés');
-    } catch (error) {
+    } catch {
       toast.error('Erreur lors de l\'enregistrement');
     } finally {
       setSaving(false);
@@ -144,13 +156,13 @@ const SettingsPage = () => {
     toast.info(`${labels[name]} lancé...`);
     try {
       await axios.post(`${API}/settings/run-automation/${name}`, {}, {
-        headers: getAuthHeaders(), withCredentials: true
+        headers: authHeaders(token), withCredentials: true
       });
       // Poll for completion via automation logs
-      const pollInterval = setInterval(async () => {
+      const pollInterval = startPolling(async () => {
         try {
           const res = await axios.get(`${API}/settings/automation-logs`, {
-            headers: getAuthHeaders(), withCredentials: true
+            headers: authHeaders(token), withCredentials: true
           });
           const logs = res.data.logs?.[name] || [];
           const last = logs[logs.length - 1];
@@ -172,12 +184,10 @@ const SettingsPage = () => {
         setRunningAuto(prev => ({ ...prev, [name]: false }));
       }, 300000);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Erreur');
+      toast.error(getErrorMessage(error, 'Erreur'));
       setRunningAuto(prev => ({ ...prev, [name]: false }));
     }
   };
-
-  const handleLogout = () => { logout(); navigate('/login'); };
 
   const formatDate = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Jamais';
 
@@ -189,37 +199,10 @@ const SettingsPage = () => {
 
   return (
     <div className="min-h-screen bg-background" data-testid="settings-page">
-      {/* Header */}
-      <header className="glass border-b border-border sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="w-8 h-8 bg-primary/15 border border-primary/30 rounded-lg flex items-center justify-center">
-              <BarChart3 className="w-4 h-4 text-primary" />
-            </div>
-            <span className="text-body sm:text-h3 font-semibold">Consensus<span className="text-primary">AI</span></span>
-          </div>
-          <nav className="flex items-center gap-1">
-            <Link to="/dashboard"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><FileSearch className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Recherche</span></Button></Link>
-            <Link to="/suggestions"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><ListOrdered className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Liste</span></Button></Link>
-            <Link to="/assets"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><Database className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Actifs</span></Button></Link>
-            <Link to="/secteurs"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><Layers className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Secteurs</span></Button></Link>
-            <Link to="/matieres-premieres"><Button variant="ghost" size="sm" className="h-8 sm:h-9 px-2 sm:px-4 text-muted-foreground text-caption sm:text-body-sm"><Gem className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Matières</span></Button></Link>
-          </nav>
-          <div className="flex items-center gap-1 sm:gap-3">
-            <Button variant="ghost" size="icon" onClick={toggleTheme} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9">
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </Button>
-            <div className="flex items-center gap-1 sm:gap-2 pl-2 sm:pl-3 border-l border-border">
-              <div className="w-7 h-7 sm:w-8 sm:h-8 bg-primary/10 rounded-full flex items-center justify-center">
-                {user?.picture ? <img src={user.picture} alt="" className="w-7 h-7 sm:w-8 sm:h-8 rounded-full" /> : <User className="w-4 h-4 text-primary" />}
-              </div>
-              <Button variant="ghost" size="icon" onClick={handleLogout} className="text-muted-foreground w-8 h-8 sm:w-9 sm:h-9"><LogOut className="w-4 h-4" /></Button>
-            </div>
-          </div>
-        </div>
-      </header>
+      <div className="app-backdrop" />
+      <AppHeader />
 
-      <div className="max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
+      <div className="max-w-4xl mx-auto px-3 sm:px-6 py-5 sm:py-10 relative z-10">
         {/* Title */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">

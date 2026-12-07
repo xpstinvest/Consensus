@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import re
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, EmailStr
@@ -607,27 +608,49 @@ async def get_stock_chart(symbol: str, period: str = "1mo"):
     if period not in valid_periods:
         period = "1mo"
     
+    # Intraday periods need a finer interval, otherwise "1d" returns a single point
+    interval = {"1d": "5m", "5d": "30m"}.get(period, "1d")
+    intraday = interval != "1d"
+
     try:
         ticker = yf.Ticker(symbol)
-        hist = ticker.history(period=period)
-        
+        hist = ticker.history(period=period, interval=interval)
+        if hist.empty and intraday:
+            # Market closed / no intraday data: fall back to daily candles
+            hist = ticker.history(period="5d" if period == "1d" else "1mo")
+            intraday = False
+
         if hist.empty:
-            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
-        
-        # Get current info
-        info = ticker.info
-        
+            raise HTTPException(status_code=404, detail=f"Aucune donnée trouvée pour {symbol}")
+
+        # Get current info (yfinance may fail or return partial data)
+        try:
+            info = ticker.info or {}
+        except Exception:
+            info = {}
+
+        def _round(value):
+            if value is None or pd.isna(value):
+                return None
+            # Keep more precision for low-priced assets (e.g. some cryptos)
+            return round(float(value), 4 if abs(value) < 1 else 2)
+
         # Format data for chart
         chart_data = []
         for date, row in hist.iterrows():
+            if pd.isna(row["Close"]):
+                continue
             chart_data.append({
-                "date": date.strftime("%Y-%m-%d"),
-                "open": round(row["Open"], 2),
-                "high": round(row["High"], 2),
-                "low": round(row["Low"], 2),
-                "close": round(row["Close"], 2),
-                "volume": int(row["Volume"])
+                "date": date.isoformat() if intraday else date.strftime("%Y-%m-%d"),
+                "open": _round(row["Open"]),
+                "high": _round(row["High"]),
+                "low": _round(row["Low"]),
+                "close": _round(row["Close"]),
+                "volume": int(row["Volume"]) if not pd.isna(row["Volume"]) else 0
             })
+
+        if not chart_data:
+            raise HTTPException(status_code=404, detail=f"Aucune donnée trouvée pour {symbol}")
         
         # Calculate change
         if len(chart_data) >= 2:
@@ -639,17 +662,21 @@ async def get_stock_chart(symbol: str, period: str = "1mo"):
             change = 0
             change_percent = 0
         
+        current_price = info.get("currentPrice") or info.get("regularMarketPrice") or chart_data[-1]["close"]
+
         return {
             "symbol": symbol.upper(),
-            "name": info.get("shortName", info.get("longName", symbol)),
-            "currency": info.get("currency", "USD"),
-            "current_price": round(info.get("currentPrice", info.get("regularMarketPrice", chart_data[-1]["close"] if chart_data else 0)), 2),
-            "change": round(change, 2),
+            "name": info.get("shortName") or info.get("longName") or symbol,
+            "currency": info.get("currency") or "USD",
+            "current_price": _round(current_price),
+            "change": _round(change),
             "change_percent": round(change_percent, 2),
             "period": period,
             "data": chart_data
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Stock chart error for {symbol}: {e}")
         raise HTTPException(status_code=500, detail=f"Error fetching data for {symbol}")
@@ -1548,7 +1575,7 @@ async def add_to_watchlist(
     )
     
     if existing:
-        raise HTTPException(status_code=400, detail="Ticker already in watchlist")
+        raise HTTPException(status_code=400, detail="Déjà dans la watchlist")
     
     watchlist_id = f"watch_{uuid.uuid4().hex[:12]}"
     
@@ -2247,11 +2274,14 @@ async def list_assets(
 ):
     """List all regulated assets with filters, cached prices, and sorting"""
     query = {"is_active": True}
-    
+    page = max(1, page)
+    per_page = min(max(1, per_page), 200)
+
     if search:
+        safe_search = re.escape(search.strip())
         query["$or"] = [
-            {"ticker": {"$regex": search, "$options": "i"}},
-            {"name": {"$regex": search, "$options": "i"}}
+            {"ticker": {"$regex": safe_search, "$options": "i"}},
+            {"name": {"$regex": safe_search, "$options": "i"}}
         ]
     
     if type:
@@ -2264,7 +2294,7 @@ async def list_assets(
         query["country"] = country
     
     if sector:
-        query["sector"] = {"$regex": sector, "$options": "i"}
+        query["sector"] = {"$regex": re.escape(sector), "$options": "i"}
     
     if index:
         query["index_membership"] = index
@@ -2285,8 +2315,10 @@ async def list_assets(
         mongo_sort_field = "cached_price"
     elif sort_by == "change":
         mongo_sort_field = change_field_map.get(variation_period, "cached_change_1d")
-    else:
+    elif sort_by in ("ticker", "name", "type", "country", "sector", "market"):
         mongo_sort_field = sort_by
+    else:
+        mongo_sort_field = "ticker"
     
     sort_direction = 1 if sort_order == "asc" else -1
     skip = (page - 1) * per_page
@@ -2759,8 +2791,8 @@ async def list_commodities(
         query["category"] = category
     if search:
         query["$or"] = [
-            {"ticker": {"$regex": search, "$options": "i"}},
-            {"name": {"$regex": search, "$options": "i"}}
+            {"ticker": {"$regex": re.escape(search), "$options": "i"}},
+            {"name": {"$regex": re.escape(search), "$options": "i"}}
         ]
 
     change_field_map = {

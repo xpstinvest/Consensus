@@ -3,19 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
 import axios from 'axios';
-import {
-  Shield,
-  Users,
-  Search,
-  Star,
-  Lightbulb,
-  LogOut,
-  Trash2,
-  RefreshCw,
-  BarChart3,
-  Clock,
-  TrendingUp
-} from 'lucide-react';
+import { Shield, Users, Search, Star, Lightbulb, LogOut, Trash2, RefreshCw, TrendingUp } from 'lucide-react';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -69,7 +57,7 @@ const AdminDashboard = () => {
       });
       setAllUsers(response.data.users);
       setShowAllUsers(true);
-    } catch (error) {
+    } catch {
       toast.error('Erreur de chargement');
     }
   };
@@ -86,7 +74,7 @@ const AdminDashboard = () => {
       toast.success('Utilisateur supprimé');
       loadStats();
       if (showAllUsers) loadAllUsers();
-    } catch (error) {
+    } catch {
       toast.error('Erreur de suppression');
     }
   };

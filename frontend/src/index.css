@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -17,48 +15,55 @@ body {
 /* ===== CSS VARIABLES ===== */
 @layer base {
     :root {
-        --background: 220 20% 97%;
-        --foreground: 220 20% 10%;
+        --background: 220 33% 98%;
+        --foreground: 224 30% 11%;
         --card: 0 0% 100%;
-        --card-foreground: 220 20% 10%;
+        --card-foreground: 224 30% 11%;
         --popover: 0 0% 100%;
-        --popover-foreground: 220 20% 10%;
-        --primary: 142 71% 45%;
+        --popover-foreground: 224 30% 11%;
+        --primary: 160 84% 36%;
         --primary-foreground: 0 0% 100%;
-        --secondary: 220 15% 94%;
-        --secondary-foreground: 220 20% 10%;
-        --muted: 220 15% 94%;
-        --muted-foreground: 220 10% 45%;
-        --accent: 142 71% 45%;
+        --secondary: 220 25% 95%;
+        --secondary-foreground: 224 30% 11%;
+        --muted: 220 25% 95%;
+        --muted-foreground: 220 12% 42%;
+        --accent: 188 86% 40%;
         --accent-foreground: 0 0% 100%;
         --destructive: 0 72% 51%;
         --destructive-foreground: 0 0% 98%;
-        --border: 220 15% 90%;
-        --input: 220 15% 90%;
-        --ring: 142 71% 45%;
-        --radius: 8px;
+        --border: 220 20% 90%;
+        --input: 220 20% 88%;
+        --ring: 160 84% 36%;
+        --radius: 12px;
+        --shadow-color: 224 40% 20%;
+        --chart-1: 160 84% 39%;
+        --chart-2: 188 86% 45%;
+        --chart-3: 262 83% 63%;
+        --chart-4: 38 92% 50%;
+        --chart-5: 0 84% 60%;
     }
 
     .dark {
-        --background: 220 25% 6%;
-        --foreground: 220 10% 95%;
-        --card: 220 25% 9%;
-        --card-foreground: 220 10% 95%;
-        --popover: 220 25% 9%;
-        --popover-foreground: 220 10% 95%;
-        --primary: 142 71% 45%;
-        --primary-foreground: 0 0% 100%;
-        --secondary: 220 20% 14%;
-        --secondary-foreground: 220 10% 95%;
-        --muted: 220 20% 14%;
-        --muted-foreground: 220 10% 55%;
-        --accent: 142 71% 45%;
-        --accent-foreground: 0 0% 100%;
-        --destructive: 0 62% 50%;
+        --background: 224 40% 5%;
+        --foreground: 220 20% 96%;
+        --card: 224 35% 8%;
+        --card-foreground: 220 20% 96%;
+        --popover: 224 35% 9%;
+        --popover-foreground: 220 20% 96%;
+        --primary: 158 72% 46%;
+        --primary-foreground: 224 40% 6%;
+        --secondary: 224 28% 13%;
+        --secondary-foreground: 220 20% 96%;
+        --muted: 224 28% 13%;
+        --muted-foreground: 220 12% 62%;
+        --accent: 188 80% 52%;
+        --accent-foreground: 224 40% 6%;
+        --destructive: 0 70% 55%;
         --destructive-foreground: 0 0% 98%;
-        --border: 220 20% 16%;
-        --input: 220 20% 16%;
-        --ring: 142 71% 45%;
+        --border: 224 24% 15%;
+        --input: 224 24% 17%;
+        --ring: 158 72% 46%;
+        --shadow-color: 224 60% 2%;
     }
 }
 
@@ -66,8 +71,22 @@ body {
     * {
         @apply border-border;
     }
+    html {
+        color-scheme: light;
+    }
+    html.dark {
+        color-scheme: dark;
+    }
     body {
         @apply bg-background text-foreground;
+        font-feature-settings: 'cv11', 'ss01', 'ss03';
+    }
+    h1, h2, h3, h4 {
+        letter-spacing: -0.015em;
+    }
+    :focus-visible {
+        outline: 2px solid hsl(var(--ring) / 0.6);
+        outline-offset: 2px;
     }
 }
 
@@ -143,75 +162,89 @@ body {
 
 /* Cards */
 .card-base {
-    @apply bg-card border border-border rounded-lg;
+    @apply bg-card border border-border rounded-2xl;
+    box-shadow:
+        0 1px 2px hsl(var(--shadow-color) / 0.04),
+        0 4px 16px -4px hsl(var(--shadow-color) / 0.06);
+}
+
+.dark .card-base {
+    background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.025), transparent 40%);
+    box-shadow:
+        inset 0 1px 0 hsl(0 0% 100% / 0.04),
+        0 8px 24px -12px hsl(var(--shadow-color) / 0.8);
 }
 
 .card-interactive {
-    @apply card-base transition-all duration-200;
+    @apply card-base transition-all duration-300;
 }
 
 .card-interactive:hover {
-    @apply border-primary/30;
+    @apply border-primary/30 -translate-y-0.5;
+    box-shadow:
+        0 1px 2px hsl(var(--shadow-color) / 0.04),
+        0 16px 32px -12px hsl(var(--primary) / 0.25);
 }
 
 /* Inputs */
 .input-base {
-    @apply h-11 px-4 bg-background border border-border rounded-lg text-body;
-    @apply focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20;
+    @apply h-11 px-4 bg-background border border-border rounded-xl text-body;
+    @apply focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20;
     @apply placeholder:text-muted-foreground;
 }
 
 /* Buttons */
 .btn-primary {
-    @apply h-11 px-6 bg-primary text-primary-foreground rounded-lg font-medium;
+    @apply h-11 px-6 bg-primary text-primary-foreground rounded-xl font-medium;
     @apply hover:bg-primary/90 transition-all duration-200;
     @apply disabled:opacity-50 disabled:cursor-not-allowed;
 }
 
 .btn-secondary {
-    @apply h-11 px-6 bg-secondary text-secondary-foreground rounded-lg font-medium;
+    @apply h-11 px-6 bg-secondary text-secondary-foreground rounded-xl font-medium;
     @apply hover:bg-secondary/80 transition-all duration-200;
 }
 
 .btn-outline {
-    @apply h-11 px-6 bg-transparent border border-border text-foreground rounded-lg font-medium;
+    @apply h-11 px-6 bg-transparent border border-border text-foreground rounded-xl font-medium;
     @apply hover:border-primary/50 hover:bg-primary/5 transition-all duration-200;
 }
 
 .btn-ghost {
-    @apply h-11 px-4 bg-transparent text-muted-foreground rounded-lg font-medium;
+    @apply h-11 px-4 bg-transparent text-muted-foreground rounded-xl font-medium;
     @apply hover:bg-muted hover:text-foreground transition-all duration-200;
 }
 
 /* Pills/Chips */
 .pill-base {
-    @apply px-4 py-2 rounded-lg border text-caption font-medium transition-all duration-200;
+    @apply px-4 py-2 rounded-full border text-caption font-medium transition-all duration-200;
 }
 
 .pill-default {
     @apply pill-base bg-card border-border text-muted-foreground;
-    @apply hover:border-primary/30 hover:text-foreground;
+    @apply hover:border-primary/40 hover:text-foreground;
 }
 
 .pill-active {
-    @apply pill-base bg-primary/15 border-primary/40 text-primary;
+    @apply pill-base bg-primary/10 border-primary/40 text-primary;
+    box-shadow: 0 0 0 3px hsl(var(--primary) / 0.08);
 }
 
 /* Badges */
 .badge-base {
-    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-mono-sm font-medium border;
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-mono-sm font-medium border whitespace-nowrap;
 }
 
 .badge-success {
-    @apply badge-base bg-green-500/10 border-green-500/30 text-green-400;
+    @apply badge-base bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400;
 }
 
 .badge-warning {
-    @apply badge-base bg-yellow-500/10 border-yellow-500/30 text-yellow-400;
+    @apply badge-base bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400;
 }
 
 .badge-danger {
-    @apply badge-base bg-red-500/10 border-red-500/30 text-red-400;
+    @apply badge-base bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400;
 }
 
 .badge-neutral {
@@ -224,8 +257,8 @@ body {
 }
 
 .section-icon {
-    @apply w-10 h-10 rounded-lg flex items-center justify-center;
-    @apply bg-primary/10 border border-primary/20;
+    @apply w-10 h-10 rounded-xl flex items-center justify-center shrink-0;
+    @apply bg-primary/10 border border-primary/20 text-primary;
 }
 
 .section-title {
@@ -236,17 +269,112 @@ body {
     @apply text-body-sm text-muted-foreground;
 }
 
+/* ===== APP SHELL ===== */
+
+.app-header {
+    @apply sticky top-0 z-50 border-b border-border/70;
+    backdrop-filter: saturate(180%) blur(16px);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    background: hsl(var(--background) / 0.75);
+}
+
+.nav-group {
+    @apply items-center gap-1 p-1 rounded-full bg-secondary/60 border border-border/60;
+}
+
+.nav-link {
+    @apply inline-flex items-center gap-2 h-9 px-3.5 rounded-full text-body-sm font-medium whitespace-nowrap;
+    @apply text-muted-foreground transition-all duration-200;
+}
+
+.nav-link:hover {
+    @apply text-foreground bg-background/70;
+}
+
+.nav-link-active,
+.nav-link-active:hover {
+    @apply text-foreground bg-card;
+    box-shadow:
+        0 1px 2px hsl(var(--shadow-color) / 0.08),
+        0 0 0 1px hsl(var(--border));
+}
+
+.nav-link-active svg {
+    @apply text-primary;
+}
+
+.icon-btn {
+    @apply w-9 h-9 rounded-full text-muted-foreground transition-colors;
+}
+
+.icon-btn:hover {
+    @apply text-foreground bg-secondary;
+}
+
+.avatar {
+    @apply w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0;
+    @apply text-primary-foreground;
+    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent)));
+}
+
+.logo-mark {
+    @apply flex items-center justify-center shrink-0 text-white;
+    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent)));
+    box-shadow:
+        inset 0 1px 0 hsl(0 0% 100% / 0.25),
+        0 6px 16px -6px hsl(var(--primary) / 0.6);
+}
+
+.text-gradient {
+    background: linear-gradient(120deg, hsl(var(--primary)), hsl(var(--accent)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+/* Ambient page background (replaces the old grid) */
+.app-backdrop {
+    @apply fixed inset-0 pointer-events-none -z-0;
+    background:
+        radial-gradient(60rem 30rem at 10% -10%, hsl(var(--primary) / 0.10), transparent 60%),
+        radial-gradient(50rem 28rem at 100% 0%, hsl(var(--accent) / 0.08), transparent 60%);
+}
+
+.no-scrollbar {
+    scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+/* Number alignment for financial figures */
+.text-mono,
+.text-mono-sm,
+table {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Tables */
+table thead th {
+    @apply font-semibold;
+}
+
+/* Range inputs */
+input[type="range"] {
+    accent-color: hsl(var(--primary));
+}
+
 /* ===== EFFECTS ===== */
 
 /* Glow effect for primary elements */
 .glow {
-    box-shadow: 0 0 20px hsl(var(--primary) / 0.25);
+    box-shadow: 0 8px 24px -8px hsl(var(--primary) / 0.55);
 }
 
 /* Glass effect */
 .glass {
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: saturate(180%) blur(16px);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
     background: hsl(var(--card) / 0.8);
 }
 
@@ -254,13 +382,31 @@ body {
     background: hsl(var(--card) / 0.6);
 }
 
-/* Grid pattern background */
+/* Grid pattern background (kept for admin pages) */
 .grid-pattern {
-    background-image: 
-        linear-gradient(hsl(var(--border) / 0.4) 1px, transparent 1px),
-        linear-gradient(90deg, hsl(var(--border) / 0.4) 1px, transparent 1px);
+    background-image:
+        linear-gradient(hsl(var(--border) / 0.35) 1px, transparent 1px),
+        linear-gradient(90deg, hsl(var(--border) / 0.35) 1px, transparent 1px);
     background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse at top, black 20%, transparent 70%);
+    -webkit-mask-image: radial-gradient(ellipse at top, black 20%, transparent 70%);
 }
+
+/* ===== LIGHT-MODE CONTRAST =====
+   Pages use the -400 shades (designed for dark backgrounds) for
+   gains / losses / warnings. On a white background they are too pale,
+   so remap them to darker shades in light mode. */
+html:not(.dark) .text-green-400,
+html:not(.dark) .text-emerald-400 { color: rgb(5 150 105); }
+html:not(.dark) .text-green-500,
+html:not(.dark) .text-emerald-500 { color: rgb(4 120 87); }
+html:not(.dark) .text-red-400 { color: rgb(220 38 38); }
+html:not(.dark) .text-red-500 { color: rgb(185 28 28); }
+html:not(.dark) .text-yellow-400,
+html:not(.dark) .text-amber-400 { color: rgb(202 138 4); }
+html:not(.dark) .text-amber-500 { color: rgb(180 83 9); }
+html:not(.dark) .text-blue-400 { color: rgb(37 99 235); }
+html:not(.dark) .text-purple-400 { color: rgb(124 58 237); }
 
 /* ===== ANIMATIONS ===== */
 @keyframes fadeIn {
@@ -269,35 +415,34 @@ body {
 }
 
 .animate-fadeIn {
-    animation: fadeIn 0.3s ease forwards;
+    animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Stagger animations */
-.stagger > *:nth-child(1) { animation-delay: 0.05s; }
-.stagger > *:nth-child(2) { animation-delay: 0.1s; }
-.stagger > *:nth-child(3) { animation-delay: 0.15s; }
-.stagger > *:nth-child(4) { animation-delay: 0.2s; }
-.stagger > *:nth-child(5) { animation-delay: 0.25s; }
-.stagger > *:nth-child(6) { animation-delay: 0.3s; }
-.stagger > *:nth-child(7) { animation-delay: 0.35s; }
-.stagger > *:nth-child(8) { animation-delay: 0.4s; }
-.stagger > *:nth-child(9) { animation-delay: 0.45s; }
-.stagger > *:nth-child(10) { animation-delay: 0.5s; }
+.stagger > * { animation: fadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.stagger > *:nth-child(1) { animation-delay: 0.04s; }
+.stagger > *:nth-child(2) { animation-delay: 0.08s; }
+.stagger > *:nth-child(3) { animation-delay: 0.12s; }
+.stagger > *:nth-child(4) { animation-delay: 0.16s; }
+.stagger > *:nth-child(5) { animation-delay: 0.2s; }
+.stagger > *:nth-child(6) { animation-delay: 0.24s; }
+.stagger > *:nth-child(7) { animation-delay: 0.28s; }
+.stagger > *:nth-child(8) { animation-delay: 0.32s; }
+.stagger > *:nth-child(9) { animation-delay: 0.36s; }
+.stagger > *:nth-child(10) { animation-delay: 0.4s; }
 
-/* Pulse for live indicators */
-@keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.5; }
-}
-
-.animate-pulse {
-    animation: pulse 2s ease-in-out infinite;
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }
 
 /* ===== SCROLLBAR ===== */
 ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -305,17 +450,20 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-    background: hsl(var(--muted-foreground) / 0.3);
-    border-radius: 3px;
+    background: hsl(var(--muted-foreground) / 0.25);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.5);
+    background: hsl(var(--muted-foreground) / 0.45);
+    background-clip: content-box;
 }
 
 /* ===== SELECTION ===== */
 ::selection {
-    background-color: hsl(var(--primary) / 0.2);
+    background-color: hsl(var(--primary) / 0.22);
 }
 
 /* ===== UTILITIES ===== */

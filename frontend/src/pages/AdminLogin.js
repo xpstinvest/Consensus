@@ -4,14 +4,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { toast } from 'sonner';
 import axios from 'axios';
-import { 
-  Shield, 
-  User, 
-  Lock, 
-  Loader2,
-  Eye,
-  EyeOff
-} from 'lucide-react';
+import { Shield, User, Lock, Loader2, Eye, EyeOff } from 'lucide-react';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -35,7 +28,7 @@ const AdminLogin = () => {
       localStorage.setItem('admin_token', response.data.token);
       toast.success('Connexion admin réussie');
       navigate('/admin/dashboard');
-    } catch (error) {
+    } catch {
       toast.error('Identifiants admin incorrects');
     } finally {
       setLoading(false);
