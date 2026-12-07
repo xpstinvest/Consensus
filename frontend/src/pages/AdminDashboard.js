@@ -24,6 +24,7 @@ const AdminDashboard = () => {
       return;
     }
     loadStats();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adminToken, navigate]);
 
   const getAuthHeaders = () => ({
